@@ -37,6 +37,15 @@ final class Store {
             attuned = s.attuned ?? (s.me != nil)
         }
         photo = Store.image("photo.jpg")
+        // UI tests: `-seedDemo 1` starts as an attuned demo soul with some details filled and some blank.
+        if UserDefaults.standard.string(forKey: "seedDemo") == "1" {
+            var m = Soul(name: "Nick")
+            for (k, v) in ["hiking": 20.0, "music": 14, "hardware": 12, "sauna": 10] { m.setInterest(k, v) }
+            m.setValue("wonder", 16)
+            var b = Basics(); b.age = 27; b.location = "Toronto"; b.status = .working; b.job = "Hardware engineer"
+            m.basics = b
+            me = m; bonds = []; attuned = true
+        }
     }
 
     private func save() {

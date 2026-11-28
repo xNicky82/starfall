@@ -44,11 +44,23 @@ targets:
       base:
         GENERATE_INFOPLIST_FILE: YES
         PRODUCT_BUNDLE_IDENTIFIER: com.xnicky82.starfall.tests
+  StarfallUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [StarfallUITests]
+    dependencies:
+      - target: Starfall
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.xnicky82.starfall.uitests
+        TEST_TARGET_NAME: Starfall
 schemes:
   Starfall:
     build:
       targets:
         Starfall: all
         StarfallTests: [test]
+        StarfallUITests: [test]
     test:
-      targets: [StarfallTests]
+      targets: [StarfallTests, StarfallUITests]

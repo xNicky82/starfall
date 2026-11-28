@@ -1,7 +1,7 @@
 import SwiftUI
 import PhotosUI
 
-/// Name, photo, age, sex, location, education.
+/// Photo (choose, crop, edit), name, and Start over. Everything else is filled in on the profile itself.
 struct DetailsSheet: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -38,24 +38,9 @@ struct DetailsSheet: View {
                     .listRowBackground(Color.clear)
                 }
 
-                Section("You") {
+                Section("Name") {
                     TextField("Name", text: bind(\.name, ""))
-                    Picker("Age", selection: basics(\.age, nil as Int?)) {
-                        Text("Not set").tag(nil as Int?)
-                        ForEach(18...99, id: \.self) { Text("\($0)").tag(Optional($0)) }
-                    }
-                    Picker("Sex", selection: basics(\.sex, nil as String?)) {
-                        Text("Not set").tag(nil as String?)
-                        ForEach(Basics.sexes, id: \.self) { Text($0).tag(Optional($0)) }
-                    }
-                    TextField("Location", text: Binding(
-                        get: { store.me?.basics?.location ?? "" },
-                        set: { v in update { $0.location = v.isEmpty ? nil : v } }))
-                        .textContentType(.addressCity)
-                    Picker("Education", selection: basics(\.education, nil as String?)) {
-                        Text("Not set").tag(nil as String?)
-                        ForEach(Basics.educations, id: \.self) { Text($0).tag(Optional($0)) }
-                    }
+                        .textContentType(.name)
                 }
 
                 Section {
@@ -73,7 +58,7 @@ struct DetailsSheet: View {
             }
             .scrollContentBackground(.hidden)
             .background(OrbPalette.ground)
-            .navigationTitle("Details")
+            .navigationTitle("Photo & name")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .onChange(of: pick) { _, item in
@@ -122,20 +107,9 @@ struct DetailsSheet: View {
             .background(Color.white.opacity(0.7), in: Capsule())
     }
 
-    private func update(_ f: (inout Basics) -> Void) {
-        guard var me = store.me else { return }
-        var b = me.basics ?? Basics()
-        f(&b)
-        me.basics = b
-        store.me = me
-    }
     private func bind(_ kp: WritableKeyPath<Soul, String>, _ fallback: String) -> Binding<String> {
         Binding(get: { store.me?[keyPath: kp] ?? fallback },
                 set: { v in if var me = store.me { me[keyPath: kp] = v; store.me = me } })
-    }
-    private func basics<T>(_ kp: WritableKeyPath<Basics, T>, _ fallback: T) -> Binding<T> {
-        Binding(get: { store.me?.basics?[keyPath: kp] ?? fallback },
-                set: { v in update { $0[keyPath: kp] = v } })
     }
 }
 

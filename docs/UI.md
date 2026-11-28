@@ -12,6 +12,10 @@ Starfall is one persistent field of orbs. Onboarding happens inside it, then fou
 
 Resonance comes straight from `Resonance.between`. The physics uses `sim = clamp((score - 0.2) / 0.45)`.
 
+## Privacy
+
+Age, school, work and city show on your own card and on friends' cards only. Nearby strangers on Home see a first name, distance and resonance.
+
 ## Onboarding
 
 Your orb sits alone at the top, enlarged, with its bands fanned upward, and it recolours live as you go: **Welcome** (name) → **Your nature** (the eleven spectrums) → **Interests** (pick at least two) → **Your light** (weigh them; the bank of 100 and ascension still apply) → **Values**. You move forward by sliding your orb into the dotted slot at the bottom (`SlideToEnter`). After the last step the tab bar slides in and you land on Home. Start over lives at the bottom of Details.
@@ -23,7 +27,7 @@ Your orb sits alone at the top, enlarged, with its bands fanned upward, and it r
 | Friends | Camera zooms out to about 0.5 and every friend gathers around you. Friends who have never met still overlap if they resonate. **Read** ranks the best never-met pairs, the bridge and anyone drifting. |
 | Home | You sit in the middle. People nearby wait in the four corners as soft glows in their dominant energy. Tap one and they drift in from that corner. **Say hi** bonds and opens a thread; **Pass** releases them. |
 | Inbox | Orbs line up on the left as avatars. A one-to-one chat is one orb, a group is an overlapping cluster. Open a row and its cluster slides into the thread header. Your orb tucks into the top right. |
-| Profile | Tapping your orb from anywhere comes here. Your orb grows (with your photo inside it), other orbs leave, and every energy band fans out upward as a solid stack. Below it everything is editable in place: your nature spectrums, colour breakdown, interests with specifics and watch/play, values. **Details** holds name, photo (crop and edit), age, sex, location, education. |
+| Profile | Tapping your orb on Inbox comes here (on Home and Friends it opens your own card, as friends see it, with **Edit profile**). Your orb grows (with your photo inside it), other orbs leave, and every energy band fans out upward as a solid stack. Below it everything is editable in place: your nature spectrums, colour breakdown, interests with specifics and watch/play, values. The top reads like a dating profile: **name, age**, a sliding **status** (Working · Studying · Travelling · Vacationing), a fill-in-the-blank line ("Designer at ___", "Architecture at ___", "in ___"), and an **About** card (lives in, studying/studied, work, sex). Empty fields show as dashed blue blanks; each opens a one-question editor (age is a ruler you scrub). **Photo** holds photo (crop and edit), name and Start over. |
 
 The tab bar is a floating Liquid Glass capsule (real `glassEffect` on iOS 26, a material fallback before that). Inside it lives one orb: it slides to the chosen tab with your energy colours smeared behind it, stretches a little with speed, then settles into that tab's icon shape.
 
@@ -47,7 +51,9 @@ The tab bar is a floating Liquid Glass capsule (real `glassEffect` on iOS 26, a 
 | `Starfall/Orbit/OrbitLayers.swift` | Home glows, Friends header, Inbox rows and thread, Profile panel. |
 | `Starfall/Orbit/OrbitCard.swift` | Person card, circle read, chips, energy bar, flow layout. |
 | `Starfall/Orbit/ProfileView.swift` | Profile: nature sliders, colours, interest cards, values, add-interest sheet, your photo in the orb. |
-| `Starfall/Orbit/DetailsSheet.swift` | Details form, photo crop (pinch and drag in a circle) and photo edit (looks and adjustments). |
+| `Starfall/Orbit/AboutYou.swift` | Profile hero, status toggle, blanks, About card, one-question editors, age dial, and the facts shown on cards. |
+| `Starfall/Orbit/HorizontalDrag.swift` | Sideways-only drag for sliders inside scroll views (vertical swipes scroll). |
+| `Starfall/Orbit/DetailsSheet.swift` | Photo & name sheet, photo crop (pinch and drag in a circle) and photo edit (looks and adjustments). |
 | `Starfall/Model/Photo.swift` | Crop rendering and Core Image edits. |
 
 The field supports up to 16 orbs per frame. Friends and nearby people come from the demo `SoulFactory` field until real people exist; bonded souls always come first.
@@ -62,4 +68,4 @@ New files need the project regenerated: run `xcodegen generate` (the device and 
 
 ## Screenshots
 
-`scripts/shots.sh` builds, seeds a soul and screenshots every onboarding step (`-attuneStep N`) and every tab (`-orbitTab 0…3`) on the simulator.
+`scripts/shots.sh` builds, seeds a soul and screenshots every onboarding step (`-attuneStep N`), every tab (`-orbitTab 0…3`), cards (`-openCard self|friend`) and editors (`-editFact age|education|…`). `-seedDemo 1` starts as a demo soul; the UI tests use it to drive real swipes on Profile.

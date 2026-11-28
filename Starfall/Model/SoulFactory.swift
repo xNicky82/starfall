@@ -19,6 +19,16 @@ enum SoulFactory {
                         "Lev", "Iris", "Rumi", "Odile", "Sami", "Wren", "Ezra", "Lumi", "Ari",
                         "Nadia", "Cass", "Yara", "Felix", "Juno", "Mika"]
 
+    static let cities = ["Toronto", "Toronto", "Toronto", "Montréal", "Vancouver", "Hamilton", "Ottawa"]
+    static let places = ["Lisbon", "Mexico City", "Kyoto", "Oaxaca", "Iceland", "Bali", "Marrakesh"]
+    static let schools = ["University of Toronto", "TMU", "OCAD U", "McGill", "Waterloo", "Queen's", "UBC", "George Brown"]
+    static let programs = ["Architecture", "Computer Science", "Nursing", "Fine Arts", "Mechanical Engineering",
+                           "Psychology", "Film", "Business", "Biology", "Industrial Design"]
+    static let jobs: [(String, String)] = [("Designer", "Shopify"), ("Nurse", "SickKids"), ("Barista", "Pilot Coffee"),
+                                            ("Architect", "Diamond Schmitt"), ("Software engineer", "Wealthsimple"),
+                                            ("Chef", "Bar Raval"), ("Teacher", "TDSB"), ("Photographer", "Freelance"),
+                                            ("Founder", "Field Studio"), ("Physio", "Hart House")]
+
     static func field(count: Int = 22, seed: UInt64 = 0x5747_4146_414C_4C) -> [Soul] {
         var rng = SplitMix64(seed: seed)
         return (0..<count).map { i in make(name: names[i % names.count], rng: &rng) }
@@ -54,6 +64,22 @@ enum SoulFactory {
                 s.setEngagement(id, Engagement.allCases.randomElement(using: &rng))
             }
         }
+        // Basics last, so adding them never shifts anything drawn above.
+        var info = Basics()
+        info.age = Int.random(in: 22...38, using: &rng)
+        info.location = cities.randomElement(using: &rng)
+        info.program = programs.randomElement(using: &rng)
+        info.school = schools.randomElement(using: &rng)
+        info.education = ["Bachelor's", "Bachelor's", "Master's", "College", "Doctorate"].randomElement(using: &rng)
+        let roll = Int.random(in: 0..<10, using: &rng)
+        info.status = roll < 5 ? .working : roll < 8 ? .studying : roll < 9 ? .travelling : .vacationing
+        if info.status != .studying || Bool.random(using: &rng) {
+            let j = jobs.randomElement(using: &rng)!
+            info.job = j.0; info.company = j.1
+        }
+        if info.status == .travelling || info.status == .vacationing { info.place = places.randomElement(using: &rng) }
+        info.sex = ["Woman", "Man", "Woman", "Man", "Non-binary"].randomElement(using: &rng)
+        s.basics = info
         return s
     }
 }

@@ -38,10 +38,14 @@ struct PersonCard: View {
     let id: UUID
 
     var body: some View {
-        if let s = orbit.soul(id) {
+        if id == orbit.me.id {
+            SelfCard(orbit: orbit)
+        } else if let s = orbit.soul(id) {
             let me = orbit.me
             let r = orbit.resonance(me, s)
             let nearby = orbit.tab == .home
+            // Age, school, work and city are for friends only. Nearby strangers see a first name.
+            let friend = orbit.isFriend(id)
             let mine = Set(me.interests.keys)
             let only = s.activeInterests.map { $0.0 }.filter { !mine.contains($0.id) }
             let shared = r.sharedInterests.compactMap { Catalog.facet($0) }
@@ -57,7 +61,7 @@ struct PersonCard: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(nearby ? "Nearby · \(orbit.distance(s))" : "Friend · resonance with you")
                                 .font(.system(size: 13, weight: .medium)).opacity(0.6)
-                            Text(s.name).font(.system(size: 24, weight: .bold)).tracking(-0.4)
+                            Text(friend ? s.nameAndAge : s.name).font(.system(size: 24, weight: .bold)).tracking(-0.4)
                         }
                         Spacer()
                         VStack(alignment: .trailing, spacing: 4) {
@@ -69,6 +73,7 @@ struct PersonCard: View {
                             Text(r.meeting.rawValue.capitalized).font(.system(size: 12, weight: .semibold)).opacity(0.6)
                         }
                     }
+                    if friend { CardFacts(basics: s.basics) }
                     EnergyBar(weights: shareWeights(me, s))
 
                     group("\(s.name)'s colours") {
@@ -167,6 +172,40 @@ struct PersonCard: View {
         var out: [Element: Double] = [:]
         for e in Element.allCases { out[e] = min(ea[e] ?? 0, eb[e] ?? 0) }
         return out
+    }
+}
+
+/// Tapping yourself: your card as friends see it.
+struct SelfCard: View {
+    let orbit: Orbit
+
+    var body: some View {
+        let me = orbit.me
+        let interests = me.activeInterests.map(\.0).sorted { me.interestWeight($0.id) > me.interestWeight($1.id) }
+        let values = me.topValues.prefix(3).map(\.0)
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("You · how friends see you").font(.system(size: 13, weight: .medium)).opacity(0.6)
+                    Text(me.nameAndAge).font(.system(size: 24, weight: .bold)).tracking(-0.4)
+                }
+                CardFacts(basics: me.basics)
+                EnergyBar(weights: me.elements)
+                if !interests.isEmpty {
+                    group("Into") { FlowLayout { ForEach(interests) { OrbChip(text: $0.name, color: $0.element.color) } } }
+                }
+                if !values.isEmpty {
+                    group("Holds") { FlowLayout { ForEach(values) { OrbChip(text: $0.name, color: $0.element.color) } } }
+                }
+                HStack(spacing: 8) {
+                    Spacer()
+                    ghost("Close") { orbit.closeSheet() }
+                    solid("Edit profile") { orbit.select(.profile) }
+                }
+            }
+        }
+        .frame(maxHeight: orbit.size.height * 0.5)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

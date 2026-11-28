@@ -14,7 +14,7 @@ struct ProfileLayer: View {
             VStack(spacing: 0) {
                 OrbitHeader(orbit: orbit, title: "Profile", subtitle: "How you show up to others") {
                     Button { orbit.showDetails = true } label: {
-                        Text("Details")
+                        Text(store.photo == nil ? "Add photo" : "Photo")
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(OrbPalette.ink)
                             .padding(.horizontal, 16).padding(.vertical, 10)
@@ -24,7 +24,9 @@ struct ProfileLayer: View {
                 }
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 28) {
-                        identity(me)
+                        ProfileHero(soul: soul, stats: [(orbit.friends.count, "friends"),
+                                                        (me.interests.count, "interests"),
+                                                        (Int(me.remaining.rounded()), "light left")])
                         natureSection(soul)
                         coloursSection(me)
                         interestsSection(me, soul)
@@ -46,26 +48,6 @@ struct ProfileLayer: View {
     }
 
     // MARK: Sections
-
-    private func identity(_ me: Soul) -> some View {
-        VStack(spacing: 6) {
-            Text(me.name).font(.system(size: 26, weight: .bold)).tracking(-0.4)
-            let line = me.basics?.line ?? ""
-            Button { orbit.showDetails = true } label: {
-                Text(line.isEmpty ? "Add your age, location and photo" : line)
-                    .font(.system(size: 14))
-                    .foregroundStyle(line.isEmpty ? Element.tide.color : OrbPalette.muted)
-            }
-            .buttonStyle(.plain)
-            HStack(spacing: 24) {
-                stat(orbit.friends.count, "friends")
-                stat(me.interests.count, "interests")
-                stat(Int(me.remaining.rounded()), "light left")
-            }
-            .padding(.top, 4)
-        }
-        .frame(maxWidth: .infinity)
-    }
 
     private func natureSection(_ soul: Binding<Soul>) -> some View {
         section("Your nature", "Where you sit on each spectrum sets which colours you are.") {
@@ -134,13 +116,6 @@ struct ProfileLayer: View {
         }
     }
 
-    private func stat(_ n: Int, _ label: String) -> some View {
-        VStack(spacing: 1) {
-            Text("\(n)").font(.system(size: 18, weight: .semibold)).monospacedDigit()
-            Text(label).font(.system(size: 13)).foregroundStyle(OrbPalette.muted)
-        }
-    }
-
     private func section<C: View>(_ title: String, _ note: String, @ViewBuilder _ content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
@@ -196,12 +171,11 @@ struct NatureSlider: View {
                 }
                 .frame(height: knob)
                 .frame(maxHeight: .infinity)
-                .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0).onChanged { v in
-                    let raw = Double((v.location.x - knob / 2) / max(1, w - knob)) * 2 - 1
+                .horizontalDrag { p in
+                    let raw = Double((p.x - knob / 2) / max(1, w - knob)) * 2 - 1
                     let nv = (min(max(raw, -1), 1) * 8).rounded() / 8
                     if nv != value { Resonator.shared.tick(); onChange(nv) }
-                })
+                }
             }
             .frame(height: 30)
         }
@@ -341,15 +315,17 @@ struct LightBar: View {
                 }
                 Capsule().fill(color).frame(width: max(8, w * CGFloat(min(1, value / ceiling))))
             }
-            .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { v in
+            .frame(height: 10)
+            .frame(maxHeight: .infinity)
+            .horizontalDrag { p in
                 guard !locked else { return }
-                let nv = (Double(v.location.x / max(1, w)) * ceiling).rounded()
+                let nv = (Double(p.x / max(1, w)) * ceiling).rounded()
                 let clamped = min(max(0, nv), limit)
                 if clamped != value { Resonator.shared.tick(); onChange(clamped) }
-            })
+            }
         }
-        .frame(height: 10)
+        .frame(height: 26)
+        .padding(.vertical, -8)
         .opacity(locked ? 0.6 : 1)
     }
 }

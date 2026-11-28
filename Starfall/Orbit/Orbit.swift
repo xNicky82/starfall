@@ -168,6 +168,7 @@ final class Orbit {
         return Array(others.filter { !f.contains($0.id) }.prefix(6))
     }
     func soul(_ id: UUID) -> Soul? { id == me.id ? me : others.first { $0.id == id } }
+    func isFriend(_ id: UUID) -> Bool { friends.contains { $0.id == id } }
 
     func resonance(_ a: Soul, _ b: Soul) -> Resonance {
         let key = a.id.uuidString < b.id.uuidString ? a.id.uuidString + b.id.uuidString : b.id.uuidString + a.id.uuidString
@@ -358,7 +359,14 @@ final class Orbit {
 
     func tapOrb(_ o: Orb) {
         if attuning { return }
-        if o.anchor { if tab == .profile { showDetails = true } else { select(.profile) }; return }
+        if o.anchor {
+            switch tab {
+            case .home, .friends: if sheet == .person(o.id) { closeSheet() } else { open(.person(o.id)) }
+            case .inbox: select(.profile)
+            case .profile: showDetails = true
+            }
+            return
+        }
         switch tab {
         case .home, .friends:
             if sheet == .person(o.id) { closeSheet() } else { open(.person(o.id)) }

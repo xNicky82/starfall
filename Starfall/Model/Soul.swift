@@ -26,15 +26,75 @@ struct Basics: Codable, Hashable {
     var age: Int?
     var sex: String?
     var location: String?
+    /// Highest level (Bachelor's, Master's…).
     var education: String?
+    /// What you're doing with your days right now.
+    var status: Status?
+    var job: String?
+    var company: String?
+    /// What you study or studied, and where.
+    var program: String?
+    var school: String?
+    /// Where you are while travelling or on vacation.
+    var place: String?
+
+    enum Status: String, Codable, CaseIterable, Identifiable {
+        case working, studying, travelling, vacationing
+        var id: String { rawValue }
+        var title: String { rawValue.capitalized }
+        var symbol: String {
+            switch self {
+            case .working: return "briefcase.fill"
+            case .studying: return "graduationcap.fill"
+            case .travelling: return "airplane"
+            case .vacationing: return "sun.max.fill"
+            }
+        }
+    }
 
     static let sexes = ["Woman", "Man", "Non-binary", "Prefer not to say"]
     static let educations = ["High school", "College", "Trade", "Bachelor's", "Master's", "Doctorate", "Self-taught"]
 
-    /// One readable line, e.g. "25 · Man · Toronto · Bachelor's".
-    var line: String {
-        [age.map { String($0) }, sex, location, education].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+    static func clean(_ s: String?) -> String? {
+        guard let t = s?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty else { return nil }
+        return t
     }
+    private static func at(_ a: String?, _ b: String?) -> String? {
+        switch (clean(a), clean(b)) {
+        case let (x?, y?): return "\(x) at \(y)"
+        case let (x?, nil): return x
+        case let (nil, y?): return y
+        default: return nil
+        }
+    }
+
+    var isStudying: Bool { status == .studying }
+    /// "Hardware engineer at Nordexa"
+    var work: String? { Basics.at(job, company) }
+    /// "Architecture at TMU"
+    var study: String? { Basics.at(program, school) }
+    /// "Studying Architecture at TMU" / "Studied Architecture at TMU"
+    var educationLine: String? { study.map { (isStudying ? "Studying " : "Studied ") + $0 } }
+    /// What you're up to now, as one line: "Studying Architecture at TMU", "Travelling in Lisbon".
+    var now: String? {
+        guard let status else { return nil }
+        switch status {
+        case .working: return work.map { "Working · \($0)" } ?? "Working"
+        case .studying: return educationLine ?? "Studying"
+        case .travelling, .vacationing:
+            return Basics.clean(place).map { "\(status.title) in \($0)" } ?? status.title
+        }
+    }
+
+    /// "27 · Toronto"
+    var line: String {
+        [age.map { String($0) }, Basics.clean(location)].compactMap { $0 }.joined(separator: " · ")
+    }
+}
+
+extension Soul {
+    /// "Theo, 29" when the age is known.
+    var nameAndAge: String { basics?.age.map { "\(name), \($0)" } ?? name }
 }
 
 // MARK: - The Bank

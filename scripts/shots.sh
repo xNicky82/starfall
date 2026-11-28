@@ -20,7 +20,8 @@ seed() { python3 - "$D/Documents/starfall.json" "$1" <<'PY'
 import json, sys
 me = {"id":"11111111-2222-3333-4444-555555555555","name":"Nick","interests":{"hiking":20,"music":14,"hardware":12,"sauna":10,"astronomy":8},
       "ascended":[],"values":{"wonder":16,"kindness":10},
-      "traits":{"social":-0.25,"tempo":0.5,"craft":0.5,"stance":0.5},"bornAt":786000000}
+      "traits":{"social":-0.25,"tempo":0.5,"craft":0.5,"stance":0.5},"bornAt":786000000,
+      "basics":{"age":27,"location":"Toronto","status":"working","job":"Hardware engineer"}}
 json.dump({"me": me, "bonds": [], "attuned": sys.argv[2] == "1"}, open(sys.argv[1], "w"))
 PY
 }
@@ -36,6 +37,15 @@ for t in 1 0 2 3; do
   xcrun simctl io "$SIM" screenshot "$OUT/tab$t.png" >/dev/null 2>&1
   xcrun simctl terminate "$SIM" $BUNDLE || true
 done
+shot() { local name=$1; shift
+  xcrun simctl launch "$SIM" $BUNDLE "$@" >/dev/null; sleep 7
+  xcrun simctl io "$SIM" screenshot "$OUT/$name.png" >/dev/null 2>&1
+  xcrun simctl terminate "$SIM" $BUNDLE || true
+}
+shot self -orbitTab 1 -openCard self
+shot friend -orbitTab 0 -openCard friend
+shot edit-education -orbitTab 3 -editFact education
+shot edit-age -orbitTab 3 -editFact age
 python3 - "$OUT" <<'PY'
 import sys
 from PIL import Image
@@ -47,5 +57,6 @@ def strip(names, path):
     S.save(path)
 strip(["attune0", "attune1", "attune2", "attune3", "attune4"], f"{o}/attune.jpg")
 strip(["tab1", "tab0", "tab2", "tab3"], f"{o}/tabs.jpg")
+strip(["tab3", "self", "friend", "edit-education", "edit-age"], f"{o}/profile.jpg")
 PY
-echo "$OUT/attune.jpg $OUT/tabs.jpg"
+echo "$OUT/attune.jpg $OUT/tabs.jpg $OUT/profile.jpg"

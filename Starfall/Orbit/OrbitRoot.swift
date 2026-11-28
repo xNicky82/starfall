@@ -23,6 +23,12 @@ struct OrbitRoot: View {
                 o.setScreen(size: g.size, insets: OrbitRoot.insets(g), scale: displayScale)
                 o.start()
                 orbit = o
+                // Screenshot hook: `-openCard self|friend`.
+                switch UserDefaults.standard.string(forKey: "openCard") {
+                case "self": o.open(.person(o.me.id))
+                case "friend": if let f = o.friends.first { o.open(.person(f.id)) }
+                default: break
+                }
             }
             .onDisappear { orbit?.stop() }
             .onChange(of: g.size) { _, s in orbit?.setScreen(size: s, insets: OrbitRoot.insets(g), scale: displayScale) }

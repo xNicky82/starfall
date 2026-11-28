@@ -36,6 +36,20 @@
                ReferencedContainer = "container:Starfall.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "NO"
+            buildForProfiling = "NO"
+            buildForArchiving = "NO"
+            buildForAnalyzing = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "500A51C19939565F66236983"
+               BuildableName = "StarfallUITests.xctest"
+               BlueprintName = "StarfallUITests"
+               ReferencedContainer = "container:Starfall.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
    <TestAction
@@ -62,6 +76,17 @@
                BlueprintIdentifier = "BB2E6B26CDB99AA2B76202FC"
                BuildableName = "StarfallTests.xctest"
                BlueprintName = "StarfallTests"
+               ReferencedContainer = "container:Starfall.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "500A51C19939565F66236983"
+               BuildableName = "StarfallUITests.xctest"
+               BlueprintName = "StarfallUITests"
                ReferencedContainer = "container:Starfall.xcodeproj">
             </BuildableReference>
          </TestableReference>

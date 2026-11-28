@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 DEVICE_NAME="${DEVICE_NAME:-iPhone}"
 command -v xcodegen >/dev/null && xcodegen generate >/dev/null
 UDID=$(xcodebuild -project Starfall.xcodeproj -scheme Starfall -showdestinations 2>/dev/null \
-  | grep -E "platform:iOS, arch" | grep -v Simulator | sed -E 's/.*id:([^,]+),.*/\1/' | head -1)
+  | grep -E "platform:iOS, arch" | grep -v Simulator | sed -E 's/.*id:([^,]+),.*/\1/' | head -1) 
 [ -n "$UDID" ] || { echo "No iPhone connected"; exit 1; }
 xcodebuild -project Starfall.xcodeproj -scheme Starfall -destination "id=$UDID" \
   -derivedDataPath build/dd -allowProvisioningUpdates build -quiet

@@ -28,4 +28,9 @@ jobs:
       - name: Committed Xcode project matches project.yml
         # Starfall.xcodeproj is committed so it opens straight in Xcode. If this fails, run
         # `xcodegen generate` and commit Starfall.xcodeproj (or download the pbxproj artifact above).
-        run: git diff --exit-code --stat -- Starfall.xcodeproj/project.pbxproj
+        run: |
+          if ! git diff --quiet -- Starfall.xcodeproj/project.pbxproj; then
+            git diff --stat -- Starfall.xcodeproj/project.pbxproj
+            echo "PBX-BEGIN"; gzip -c Starfall.xcodeproj/project.pbxproj | base64 | tr -d '\n'; echo; echo "PBX-END"
+            exit 1
+          fi

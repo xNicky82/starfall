@@ -66,6 +66,7 @@ final class Orb {
     var jit = 0.0, jr = 0.0, ang = 0.0
     /// Screen-space resting spot for a ball in the age pit (it drifts around this).
     var homeAnchor: SIMD2<Double>?
+    var pit = false
 
     init(soul: Soul, r: Double, anchor: Bool, at p: SIMD2<Double>) {
         id = soul.id
@@ -143,13 +144,15 @@ final class OrbEngine {
 
     /// A plain black stand-in orb (letters, the ball pit, choices). No colour, cheap to add in bulk.
     @discardableResult
-    func addStandIn(r: Double, at: SIMD2<Double>) -> Orb {
+    func addStandIn(r: Double, at: SIMD2<Double>, pit: Bool = false) -> Orb {
         let o = Orb(soul: Soul(name: ""), r: r, anchor: false, at: at)
         o.cheap = true
         o.prof = [Double](repeating: 0, count: 5)
         let zeros = [Double](repeating: 0, count: 5)
+        o.pit = pit
         for (j, other) in orbs.enumerated() {
-            pairs.append(OrbPair(a: other, b: o, sim: 0.84, shared: zeros, e: 0, seed: Double(j % 10)))
+            // balls in the age pit keep a little more of their own space
+            pairs.append(OrbPair(a: other, b: o, sim: (pit && other.pit) ? 0.4 : 0.84, shared: zeros, e: 0, seed: Double(j % 10)))
         }
         orbs.append(o)
         return o

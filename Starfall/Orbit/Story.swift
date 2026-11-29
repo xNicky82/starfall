@@ -312,7 +312,7 @@ final class Story {
         let hx = r + Double.random(in: 0...1) * (W - 2 * r)
         let floaty = Double.random(in: 0...1) < 0.18
         let hy = floaty ? pitTop - Double.random(in: 10...60) : pitTop + 16 + Double.random(in: 0...1) * (H - pitTop - 16 - r)
-        let o = engine.addStandIn(r: br * Double.random(in: 0.9...1.08), at: world(CGPoint(x: hx + Double.random(in: -20...20), y: H + r * 1.2)))
+        let o = engine.addStandIn(r: br * Double.random(in: 0.9...1.08), at: world(CGPoint(x: hx + Double.random(in: -20...20), y: H + r * 1.2)), pit: true)
         o.bankOrb = true
         o.homeAnchor = SIMD2(hx, hy)
         o.jit = Double.random(in: -0.4...0.4); o.jr = Double.random(in: -0.25...0.25)
@@ -389,7 +389,7 @@ final class Story {
             if let a = o.homeAnchor {
                 let hx = a.x + sin(clock * 0.23 + o.seed) * 14, hy = a.y + sin(clock * 0.31 + o.seed * 1.7) * 10
                 let w = world(CGPoint(x: hx, y: hy))
-                o.home = (w.x, w.y, 1.3)
+                o.home = (w.x, w.y, 3)
             }
         }
         guard stage == .age else { return }
@@ -590,12 +590,12 @@ final class Story {
         // each slot has its own spot on an arc around the tip; they never trade places
         var ps: [(Int, Double, Double, Double, Double)] = live.map { i in
             let pl = pills[i], k = Double(pl.slot)
-            let off = ((k.truncatingRemainder(dividingBy: 5)) - 2) * 0.5, row = pl.slot >= 5 ? 1.0 : 0.0
-            let ang = a + off + row * 0.25, dist = 58 + row * 52
+            let off = ((k.truncatingRemainder(dividingBy: 5)) - 2) * 0.62, row = pl.slot >= 5 ? 1.0 : 0.0
+            let ang = a + off + row * 0.31, dist = 64 + row * 64
             let w = Double(pl.name.count) * 6.6 + 34
             return (i, Double(t.x) + cos(ang) * dist, Double(t.y) + sin(ang) * dist, w, 30.0)
         }
-        for _ in 0..<6 {
+        for _ in 0..<12 {
             for i in ps.indices { for k in (i + 1)..<max(i + 1, ps.count) {
                 let dx = ps[k].1 - ps[i].1, dy = ps[k].2 - ps[i].2
                 let ox = (ps[i].3 + ps[k].3) / 2 + 6 - abs(dx), oy = (ps[i].4 + ps[k].4) / 2 + 5 - abs(dy)
@@ -608,7 +608,7 @@ final class Story {
                 let dx = ps[i].1 - Double(o.x), dy = ps[i].2 - Double(o.y), d = max(1, hypot(dx, dy)), need = orr * 1.15 + ps[i].4 / 2 + 6
                 if d < need { ps[i].1 = Double(o.x) + dx / d * need; ps[i].2 = Double(o.y) + dy / d * need }
                 ps[i].1 = max(ps[i].3 / 2 + 8, min(W - ps[i].3 / 2 - 8, ps[i].1))
-                ps[i].2 = max(top + 110, min(H - bot - 120, ps[i].2))
+                ps[i].2 = max(top + 130, min(H - bot - 120, ps[i].2))
             }
         }
         for p in ps {

@@ -4,8 +4,6 @@ name: Shots
 # (base64 JPEG between SHOT markers), so changes can be checked without a Mac.
 on:
   workflow_dispatch:
-  push:
-    branches: [orbit-story]
 
 jobs:
   shots:

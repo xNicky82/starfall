@@ -127,7 +127,8 @@ final class Story {
         if from > 1 { me.name = "Nick"; me.fullName = "Nick" }
         if from > 2 { var b = me.basics ?? Basics(); b.age = 25; me.basics = b }
         if from > 3 { me.basics?.sex = "Man" }
-        if from > 4 { me.basics?.status = .working; orbit.colMix = 1; you?.tr = heroR }
+        if from > 4 { me.basics?.status = .working; you?.tr = heroR }
+        if from > 5 { orbit.colMix = 1 }
         if from > 5 { for (j, ax) in Catalog.axes.enumerated() { arm(ax.element.index, Story.starAngle(j), armLen(0.5)) } }
         do {
             if from <= 0 { index = 0; try await sOrb() }
@@ -604,10 +605,11 @@ final class Story {
         let fr = br > 0 ? br : 0.045
         for i in 0..<16 {
             let a = Double(i) / 16 * 2 * .pi + Double.random(in: 0...0.3)
-            let rx = 70 + Double.random(in: 0...26), ry = 36 + Double.random(in: 0...22)
+            let rx = 86 + Double.random(in: 0...30), ry = 48 + Double.random(in: 0...24)
             let h = world(CGPoint(x: Double(yes.x) + cos(a) * rx, y: Double(yes.y) + sin(a) * ry))
             let s0 = world(CGPoint(x: Double(yes.x) + cos(a) * 260, y: Double(yes.y) + sin(a) * 200))
-            let o = engine.addStandIn(r: fr * Double.random(in: 0.8...1.15), at: s0)
+            let o = engine.addStandIn(r: fr * Double.random(in: 0.7...1.0), at: s0)
+            o.nospring = true
             o.home = (h.x, h.y, 4)
             friendsOrbs.append(o)
             try await sleep(0.045)

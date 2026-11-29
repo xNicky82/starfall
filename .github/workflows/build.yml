@@ -19,3 +19,13 @@ jobs:
           xcodebuild build -project Starfall.xcodeproj -scheme Starfall \
             -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | grep -E "error:|warning: .*(Story|Orbit|OrbEngine)" || true
           grep -q "BUILD SUCCEEDED" build.log
+      - name: Keep the generated project
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pbxproj
+          path: Starfall.xcodeproj/project.pbxproj
+      - name: Committed Xcode project matches project.yml
+        # Starfall.xcodeproj is committed so it opens straight in Xcode. If this fails, run
+        # `xcodegen generate` and commit Starfall.xcodeproj (or download the pbxproj artifact above).
+        run: git diff --exit-code --stat -- Starfall.xcodeproj/project.pbxproj

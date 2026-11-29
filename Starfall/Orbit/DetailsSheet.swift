@@ -14,6 +14,8 @@ struct DetailsSheet: View {
     var pickOnAppear = false
     var onPlayOnboarding: (() -> Void)?
     @State private var picking = false
+    @State private var pairingOUI = false
+    @State private var confirmForget = false
     @AppStorage("pref.haptics") private var haptics = true
     @AppStorage("pref.neverMet") private var neverMet = true
     @AppStorage("pref.receipts") private var receipts = true
@@ -51,6 +53,9 @@ struct DetailsSheet: View {
                         }
                         .settingsRow()
                     }
+
+                    header("OUI")
+                    ouiCard
 
                     header("General")
                     card { toggle("Haptics", $haptics) }
@@ -107,6 +112,7 @@ struct DetailsSheet: View {
         } message: {
             Text("Your nature, interests, values, bonds and photo are erased.")
         }
+        .sheet(isPresented: $pairingOUI) { OUIPairSheet() }
         .photosPicker(isPresented: $picking, selection: $pick, matching: .images)
         .onAppear { if pickOnAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { picking = true } } }
         .onChange(of: pick) { _, item in
@@ -161,6 +167,54 @@ struct DetailsSheet: View {
             .buttonStyle(.plain)
         }
     }
+
+    /// Pair with OUI, or your OUI once it's yours.
+    @ViewBuilder private var ouiCard: some View {
+        let link = OUILink.shared
+        if link.isPaired {
+            card {
+                HStack {
+                    Text(link.pairedName ?? "OUI").font(.app(16))
+                    Spacer()
+                    Text(link.connected ? "Connected" : "Looking for it").font(.app(15)).foregroundStyle(OrbPalette.muted)
+                }
+                .settingsRow()
+                hairline
+                TimelineView(.periodic(from: .now, by: 5)) { _ in
+                    HStack {
+                        Text("OUIs nearby").font(.app(16))
+                        Spacer()
+                        Text("\(link.nearbyNow.count)").font(.app(15)).monospacedDigit().foregroundStyle(OrbPalette.muted)
+                    }
+                    .settingsRow()
+                }
+                hairline
+                Button { confirmForget = true } label: {
+                    Text("Forget OUI").font(.app(16)).foregroundStyle(Element.ember.color)
+                        .frame(maxWidth: .infinity, alignment: .leading).settingsRow().contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            .confirmationDialog("Forget \(link.pairedName ?? "OUI")?", isPresented: $confirmForget, titleVisibility: .visible) {
+                Button("Forget OUI", role: .destructive) { link.forget() }
+            }
+        } else {
+            card {
+                Button { pairingOUI = true } label: {
+                    HStack {
+                        Text("Pair with OUI").font(.app(16)).foregroundStyle(OrbPalette.ink)
+                        Spacer()
+                        Circle().fill(OrbPalette.ink).frame(width: 18, height: 18)
+                            .overlay(Circle().fill(OrbPalette.paper).frame(width: 5, height: 5))
+                    }
+                    .settingsRow()
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+    private var hairline: some View { Rectangle().fill(OrbPalette.hair).frame(height: 0.5).padding(.leading, 16) }
 
     private func play() {
         dismiss()

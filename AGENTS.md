@@ -26,6 +26,8 @@ Signing uses your own Apple team in Xcode (Signing & Capabilities). Don't commit
 - `Starfall/Orbit/Story.swift`: onboarding story (orb → name letters → age pit → sex → status → colours → know you → contacts). Launch arg `-storyStage N` jumps to a scene.
 - `Starfall/Orbit/Orbit.metal`: field, tab orb and tab icon shaders.
 - `Starfall/Orbit/OrbitTabBar.swift`, `ProfileView.swift` (Profile page, `ProfileOrb`), `DetailsSheet.swift` (Settings), `OrbitCard.swift` (person cards, `SoloOrb`, `PairOrbs`), `OrbitLayers.swift` (Friends, Inbox): UI layers.
+- `Starfall/Hardware/OUILink.swift`: Bluetooth link to the OUI (pair, reconnect, nearby OUIs, scores). `Starfall/Orbit/OUIPairSheet.swift`: the pairing sheet.
+- `firmware/oui`: OUI firmware for the ESP32 DevKit V1 (PlatformIO). `firmware.yml` compiles it on every change. The Bluetooth layout lives in docs/HARDWARE.md; change the app and the firmware together.
 - Screenshot launch args: `-openCard 1`, `-openThread 1`, `-openSettings 1`.
 - `Starfall/Model/`: Soul, Catalog (five colours: Creativity, Extroversion, Adventure, Drive, Depth), Store.
 - Launch args for testing: `-seedDemo 1` (filled demo profile), `-orbitTab 0..3`.
@@ -35,6 +37,7 @@ Signing uses your own Apple team in Xcode (Signing & Capabilities). Don't commit
 All in [DESIGN.md](DESIGN.md). The short version: one orb that always exists, Nanum Myeongjo for titles and Albert Sans for the rest, no subtitles under titles, no em dashes or exclamation points, no stock Forms or Lists, and the studio artifact is the reference.
 
 ## Handoff log
+- 2026-11-29 (Claude): OUI. Settings has Pair with OUI (sheet with your OUI as an orb, tap to pair), then shows its name, connection, OUIs nearby and Forget. The app reconnects on launch and in the background, toasts when another OUI is near, and sends meeting cues to the OUI. Firmware in firmware/oui (flash with `pio run -t upload`).
 - 2026-11-29 (Claude): Profile is a real scrolling page (your orb is drawn inside the page with the field's own shader, so nothing hangs behind the content). Your photo shows on your orb on every tab. Person cards, your card and the Inbox now match the studio (orb heads, close or wider circle, pair tiles you hold to introduce, notes to yourself, read receipts). Settings rebuilt in the app's own style, with Play onboarding kept. Added DESIGN.md.
 - 2026-11-29 (Grok): Settings (gear) has Play onboarding so you can re-run the story without erasing photo and bonds. Start over still wipes everything.
 - 2026-11-29 (Claude): Age pit balls never pull into one mass (pit pairs only touch, drifting spots hold the shape). Story: arrow orb + 10s idle to leave name, letters only; age pit balls drift and meld like Friends; sex/status orb splits (no background orb); Know you: arrow orb, up to 10 interests, zoom out at max pull; Profile scrolls whole page, tap orb for photo; tab icons match the orb shapes. Added this file and the xcodeproj drift check.

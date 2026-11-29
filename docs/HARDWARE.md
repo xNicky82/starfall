@@ -9,15 +9,23 @@ The app is built so the phone is only a stand-in. Anything that implements
 - RGB ring (WS2812 / SK6812 mini) showing the aura colours, no screen
 - LiPo + charger, capacitive touch or a single slide/rotary switch (slide, never tap)
 
-## BLE GATT (proposed)
-Service `STARFALL` `5354_4641_4c4c_0000_0000_000000000001`
+## OUI v0 (running now)
+An ESP32 DevKit V1 with `firmware/oui`. See [firmware/oui/README.md](../firmware/oui/README.md) to flash it.
+
+## BLE GATT (live in OUI v0)
+Service `STARFALL` `53544641-4c4c-0000-0000-000000000001`
 
 | Char | UUID suffix | Props | Payload |
 |---|---|---|---|
-| Score | `…0002` | write | `VibrationScore.encoded()`: `[u8 n]` then n × `[u16 t_ms][u8 intensity][u8 sharpness][u16 dur_ms]` LE |
-| Aura | `…0003` | write | up to 3 × RGB (9 bytes) |
-| Presence | `…0004` | read/notify | rotating ephemeral soul token (16 bytes) for proximity matching |
-| Gesture | `…0005` | notify | `0x01` slide-bond, `0x02` slide-release |
+| Score | `…0002` | write, write without response | `VibrationScore.encoded()`: `[u8 n]` then n × `[u16 t_ms][u8 intensity][u8 sharpness][u16 dur_ms]` LE |
+| Owner | `…0004` | write | 8 byte owner token. First write claims the OUI, the same token reconnects, all zeros from the owner forgets |
+| Gesture | `…0005` | notify | `0x01` BOOT tapped |
+| Encounter | `…0006` | notify | `[8 byte token][i8 rssi]` for each other OUI heard, at most every 1.5 s each |
+| Info | `…0007` | read | `[u8 firmware version][u8 state]`: 0 free, 1 yours, 2 someone else's |
+
+Advertising carries the service UUID and the short name `OUI`. The scan response carries `OUI-XXXX` and, once owned,
+manufacturer data `[0xFF 0xFF 'O' 'U' version][8 byte owner token]`, which is how OUIs find each other.
+Aura (`…0003`, 3 × RGB) is reserved for the RGB ring.
 
 ## Phone-less matching (later)
 Pebbles advertise an ephemeral token. Resonance is computed server-side or

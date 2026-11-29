@@ -189,6 +189,9 @@ final class Orbit {
             let other = p.a.anchor ? p.b.soul : p.a.soul
             Resonator.shared.play(.meeting(self.resonance(self.me, other).meeting))
         }
+        // your OUI: reconnect quietly if you've paired one, and let it speak up through toasts
+        OUILink.shared.onEvent = { [weak self] msg in self?.show(msg) }
+        OUILink.shared.wake()
     }
 
     // MARK: People

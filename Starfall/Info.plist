@@ -31,7 +31,11 @@
 		<string>NanumMyeongjo-Bold.ttf</string>
 	</array>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Starfall uses Bluetooth to find nearby Starfall resonators and souls.</string>
+	<string>Starfall uses Bluetooth to pair with your OUI and notice other OUIs nearby.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>bluetooth-central</string>
+	</array>
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>

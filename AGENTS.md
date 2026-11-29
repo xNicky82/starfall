@@ -35,4 +35,5 @@ Signing uses your own Apple team in Xcode (Signing & Capabilities). Don't commit
 - The orb always exists in some form; it splits into options or becomes letters, it never lingers in the background.
 
 ## Handoff log
+- 2026-11-29 (Grok): Settings (gear) has Play onboarding so you can re-run the story without erasing photo and bonds. Start over still wipes everything.
 - 2026-11-29 (Claude): Age pit balls never pull into one mass (pit pairs only touch, drifting spots hold the shape). Story: arrow orb + 10s idle to leave name, letters only; age pit balls drift and meld like Friends; sex/status orb splits (no background orb); Know you: arrow orb, up to 10 interests, zoom out at max pull; Profile scrolls whole page, tap orb for photo; tab icons match the orb shapes. Added this file and the xcodeproj drift check.

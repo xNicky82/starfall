@@ -2,6 +2,8 @@ import SwiftUI
 import PhotosUI
 
 /// Photo (choose, crop, edit), name, and Start over. Everything else is filled in on the profile itself.
+/// Settings: your photo and name, a few switches, and the two ways back to the start.
+/// Built from the same pieces as the rest of the app (ground, white cards, ink), never a stock Form.
 struct DetailsSheet: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
@@ -12,108 +14,175 @@ struct DetailsSheet: View {
     var pickOnAppear = false
     var onPlayOnboarding: (() -> Void)?
     @State private var picking = false
+    @AppStorage("pref.haptics") private var haptics = true
+    @AppStorage("pref.neverMet") private var neverMet = true
+    @AppStorage("pref.receipts") private var receipts = true
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    VStack(spacing: 14) {
-                        avatar
-                        HStack(spacing: 8) {
-                            PhotosPicker(selection: $pick, matching: .images) {
-                                pill(store.photo == nil ? "Choose photo" : "Replace")
+        VStack(spacing: 0) {
+            ZStack {
+                Text("Settings").font(.display(17))
+                HStack {
+                    Spacer()
+                    Button("Done") { dismiss() }
+                        .font(.app(15, .semibold))
+                        .foregroundStyle(OrbPalette.paper)
+                        .padding(.horizontal, 16).padding(.vertical, 9)
+                        .background(OrbPalette.ink, in: Capsule())
+                        .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 8)
+
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 0) {
+                    photoBlock
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 8).padding(.bottom, 6)
+
+                    header("You")
+                    card {
+                        HStack {
+                            Text("Name").font(.app(16))
+                            Spacer(minLength: 16)
+                            TextField("Your name", text: bind(\.name, ""))
+                                .font(.app(16)).multilineTextAlignment(.trailing)
+                                .textContentType(.name).submitLabel(.done)
+                        }
+                        .settingsRow()
+                    }
+
+                    header("General")
+                    card { toggle("Haptics", $haptics) }
+
+                    header("Friends")
+                    card { toggle("Suggest friends who have never met", $neverMet) }
+
+                    header("Inbox")
+                    card { toggle("Read receipts", $receipts) }
+
+                    header("Story")
+                    card {
+                        Button { play() } label: {
+                            HStack {
+                                Text("Play onboarding").font(.app(16)).foregroundStyle(OrbPalette.ink)
+                                Spacer()
+                                ZStack {
+                                    Circle().fill(OrbPalette.ink)
+                                    Image(systemName: "play.fill").font(.system(size: 11, weight: .bold))
+                                        .foregroundStyle(OrbPalette.paper).offset(x: 1)
+                                }
+                                .frame(width: 30, height: 30)
                             }
-                            if let original = store.photoOriginal {
-                                Button { cropping = CropJob(image: original, isNew: false) } label: { pill("Crop") }
-                            }
-                            if let crop = store.photoCrop {
-                                Button { editing = EditJob(base: crop) } label: { pill("Edit") }
-                            }
+                            .settingsRow()
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        if store.photo != nil {
-                            Button("Remove photo", role: .destructive) { store.removePhoto() }
-                                .font(.app(14, .medium))
-                        }
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                    .listRowBackground(Color.clear)
-                }
 
-                Section("Name") {
-                    TextField("Name", text: bind(\.name, ""))
-                        .textContentType(.name)
-                }
-
-                Section {
-                    Button("Play onboarding") {
-                        dismiss()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                            store.attuned = false
-                            onPlayOnboarding?()
+                    card {
+                        Button { confirmReset = true } label: {
+                            Text("Start over").font(.app(16, .medium)).foregroundStyle(Element.ember.color)
+                                .frame(maxWidth: .infinity).settingsRow()
+                                .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
                     }
-                    .frame(maxWidth: .infinity)
-                    Button("Start over", role: .destructive) { confirmReset = true }
-                        .frame(maxWidth: .infinity)
+                    .padding(.top, 28)
                 }
-            }
-            .confirmationDialog("Start over?", isPresented: $confirmReset, titleVisibility: .visible) {
-                Button("Erase me and start over", role: .destructive) {
-                    dismiss()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { store.reset() }
-                }
-            } message: {
-                Text("Your nature, interests, values, bonds and photo are erased.")
-            }
-            .scrollContentBackground(.hidden)
-            .background(OrbPalette.ground)
-            .navigationTitle("Settings")
-            .photosPicker(isPresented: $picking, selection: $pick, matching: .images)
-            .onAppear { if pickOnAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { picking = true } } }
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .onChange(of: pick) { _, item in
-                guard let item else { return }
-                Task {
-                    if let data = try? await item.loadTransferable(type: Data.self), let img = UIImage(data: data) {
-                        cropping = CropJob(image: img, isNew: true)
-                    }
-                    pick = nil
-                }
-            }
-            .fullScreenCover(item: $cropping) { job in
-                PhotoCropView(image: job.image) { cropped in
-                    // A new photo starts with fresh edits; re-cropping keeps the ones you made.
-                    let edit = job.isNew ? PhotoEdit() : store.photoEdit
-                    store.setPhoto(original: job.isNew ? job.image : nil, crop: cropped, edit: edit)
-                    cropping = nil
-                    if job.isNew { DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { editing = EditJob(base: cropped) } }
-                } onCancel: { cropping = nil }
-            }
-            .fullScreenCover(item: $editing) { job in
-                PhotoEditView(base: job.base, start: store.photoEdit) { edit in
-                    store.setPhoto(original: nil, crop: job.base, edit: edit)
-                    editing = nil
-                } onCancel: { editing = nil }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 40)
             }
         }
+        .foregroundStyle(OrbPalette.ink)
         .tint(OrbPalette.ink)
-    }
-
-    private var avatar: some View {
-        ZStack {
-            Circle().fill(OrbPalette.ink)
-            if let img = store.photo {
-                Image(uiImage: img).resizable().scaledToFill().clipShape(Circle()).padding(4)
-            } else {
-                Image(systemName: "camera").font(.system(size: 26, weight: .medium)).foregroundStyle(OrbPalette.paper.opacity(0.7))
+        .background(Color(red: 0.929, green: 0.929, blue: 0.922).ignoresSafeArea())
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(30)
+        .confirmationDialog("Start over?", isPresented: $confirmReset, titleVisibility: .visible) {
+            Button("Erase me and start over", role: .destructive) {
+                dismiss()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { store.reset() }
+            }
+        } message: {
+            Text("Your nature, interests, values, bonds and photo are erased.")
+        }
+        .photosPicker(isPresented: $picking, selection: $pick, matching: .images)
+        .onAppear { if pickOnAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { picking = true } } }
+        .onChange(of: pick) { _, item in
+            guard let item else { return }
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self), let img = UIImage(data: data) {
+                    cropping = CropJob(image: img, isNew: true)
+                }
+                pick = nil
             }
         }
-        .frame(width: 120, height: 120)
+        .fullScreenCover(item: $cropping) { job in
+            PhotoCropView(image: job.image) { cropped in
+                // A new photo starts with fresh edits; re-cropping keeps the ones you made.
+                let edit = job.isNew ? PhotoEdit() : store.photoEdit
+                store.setPhoto(original: job.isNew ? job.image : nil, crop: cropped, edit: edit)
+                cropping = nil
+                if job.isNew { DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { editing = EditJob(base: cropped) } }
+            } onCancel: { cropping = nil }
+        }
+        .fullScreenCover(item: $editing) { job in
+            PhotoEditView(base: job.base, start: store.photoEdit) { edit in
+                store.setPhoto(original: nil, crop: job.base, edit: edit)
+                editing = nil
+            } onCancel: { editing = nil }
+        }
     }
 
+    /// Your orb with your photo in it, and what you can do to the photo.
+    private var photoBlock: some View {
+        VStack(spacing: 14) {
+            Button { picking = true } label: {
+                Group {
+                    if let me = store.me { SoloOrb(soul: me, photo: store.photo) } else { Color.clear }
+                }
+                .frame(width: 150, height: 150)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(store.photo == nil ? "Add a photo" : "Replace photo")
+            HStack(spacing: 8) {
+                Button { picking = true } label: { pill(store.photo == nil ? "Add photo" : "Replace") }
+                if let original = store.photoOriginal {
+                    Button { cropping = CropJob(image: original, isNew: false) } label: { pill("Crop") }
+                }
+                if let crop = store.photoCrop {
+                    Button { editing = EditJob(base: crop) } label: { pill("Edit") }
+                }
+                if store.photo != nil {
+                    Button { store.removePhoto() } label: { pill("Remove") }
+                }
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func play() {
+        dismiss()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            store.attuned = false
+            onPlayOnboarding?()
+        }
+    }
+
+    private func header(_ t: String) -> some View {
+        Text(t).font(.app(13, .semibold)).foregroundStyle(OrbPalette.muted)
+            .padding(.leading, 4).padding(.top, 22).padding(.bottom, 8)
+    }
+    private func card<C: View>(@ViewBuilder _ content: () -> C) -> some View {
+        VStack(spacing: 0) { content() }
+            .background(Color.white.opacity(0.7), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+    private func toggle(_ t: String, _ v: Binding<Bool>) -> some View {
+        Toggle(isOn: v) { Text(t).font(.app(16)) }
+            .onChange(of: v.wrappedValue) { _, _ in Resonator.shared.play(.tick) }
+            .settingsRow()
+    }
     private func pill(_ t: String) -> some View {
         Text(t).font(.app(14, .semibold)).foregroundStyle(OrbPalette.ink)
             .padding(.horizontal, 14).padding(.vertical, 9)
@@ -123,6 +192,12 @@ struct DetailsSheet: View {
     private func bind(_ kp: WritableKeyPath<Soul, String>, _ fallback: String) -> Binding<String> {
         Binding(get: { store.me?[keyPath: kp] ?? fallback },
                 set: { v in if var me = store.me { me[keyPath: kp] = v; store.me = me } })
+    }
+}
+
+private extension View {
+    func settingsRow() -> some View {
+        frame(minHeight: 50).padding(.horizontal, 16).padding(.vertical, 4)
     }
 }
 

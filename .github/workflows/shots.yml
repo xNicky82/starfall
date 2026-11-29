@@ -49,3 +49,6 @@ jobs:
           shot 8-friends 4 -seedDemo 1 -orbitTab 0
           shot 9-profile 4 -seedDemo 1 -orbitTab 3
           shot 9b-inbox 4 -seedDemo 1 -orbitTab 2
+          shot 9c-thread 5 -seedDemo 1 -orbitTab 2 -openThread 1
+          shot 9d-card 5 -seedDemo 1 -orbitTab 0 -openCard 1
+          shot 9e-settings 5 -seedDemo 1 -orbitTab 3 -openSettings 1

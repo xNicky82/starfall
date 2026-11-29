@@ -234,6 +234,18 @@ final class Orbit {
         self.size = size; self.insets = insets; displayScale = scale
         U = Double(min(size.width, size.height * 0.7))
         if changed { apply() }
+        if changed && !screenshotHooksRan { screenshotHooksRan = true; runScreenshotHooks() }
+    }
+    @ObservationIgnored private var screenshotHooksRan = false
+    /// CI screenshots: `-openCard 1` opens a friend's card, `-openSettings 1` opens Settings, `-openThread 1` opens a conversation.
+    private func runScreenshotHooks() {
+        let d = UserDefaults.standard
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
+            guard let self else { return }
+            if d.string(forKey: "openCard") == "1", let f = self.friends.dropFirst().first { self.open(.person(f.id)) }
+            if d.string(forKey: "openSettings") == "1" { self.pickPhoto = false; self.showDetails = true }
+            if d.string(forKey: "openThread") == "1", let t = self.threads.first(where: { $0.members.count > 1 }) ?? self.threads.first { self.openThread(t.id) }
+        }
     }
 
     /// Your soul changed (Essence editor): swap it under the orb without a jump.

@@ -22,6 +22,7 @@
 #include <Arduino.h>
 #include <NimBLEDevice.h>
 #include <Preferences.h>
+#include <esp_system.h>
 
 static const uint8_t FW_VERSION = 1;
 
@@ -200,7 +201,7 @@ class ServerCallbacks : public NimBLEServerCallbacks {
     phoneConnected = true;
     claimed = false;
     updateInfo();
-    Serial.println("[oui] phone connected");
+    Serial.printf("[oui] phone connected (%s)\n", info.getAddress().toString().c_str());
   }
   void onDisconnect(NimBLEServer *s, NimBLEConnInfo &info, int reason) override {
     phoneConnected = false;
@@ -208,7 +209,7 @@ class ServerCallbacks : public NimBLEServerCallbacks {
     encounterSubscribed = false;
     updateInfo();
     advDirty = true; // advertise again
-    Serial.println("[oui] phone disconnected");
+    Serial.printf("[oui] phone disconnected, reason %d\n", reason);
   }
 } serverCallbacks;
 
@@ -295,6 +296,17 @@ void setup() {
   hasOwner = prefs.getBool("has", false);
   if (hasOwner) prefs.getBytes("owner", owner, 8);
 
+  // Give the radio its own locally administered address. iPhones cache a device's Bluetooth layout by
+  // address, so a board that ran some other Bluetooth sketch before would otherwise look like that old
+  // sketch to iOS ("That doesn't look like an OUI"). Bump OUI_ADDR_EPOCH if the layout ever changes.
+  {
+    const uint8_t OUI_ADDR_EPOCH = 1;
+    uint8_t base[6];
+    esp_efuse_mac_get_default(base);
+    base[0] = (uint8_t)(((base[0] ^ (OUI_ADDR_EPOCH << 2)) | 0x02) & 0xFE); // local, unicast
+    esp_base_mac_addr_set(base);
+  }
+
   uint64_t mac = ESP.getEfuseMac();
   snprintf(deviceName, sizeof deviceName, "OUI-%02X%02X", (uint8_t)(mac >> 32), (uint8_t)(mac >> 40));
 
@@ -323,7 +335,8 @@ void setup() {
   scan->setMaxResults(0);    // don't keep results, the callback handles each one
   scan->start(0, false, true);
 
-  Serial.printf("[oui] %s ready, %s\n", deviceName, hasOwner ? "paired" : "waiting to pair");
+  Serial.printf("[oui] %s ready at %s, %s\n", deviceName, NimBLEDevice::getAddress().toString().c_str(),
+                hasOwner ? "paired" : "waiting to pair");
 }
 
 void loop() {

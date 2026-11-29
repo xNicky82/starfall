@@ -10,6 +10,7 @@ struct DetailsSheet: View {
     @State private var editing: EditJob?
     @State private var confirmReset = false
     var pickOnAppear = false
+    var onPlayOnboarding: (() -> Void)?
     @State private var picking = false
 
     var body: some View {
@@ -46,6 +47,14 @@ struct DetailsSheet: View {
                 }
 
                 Section {
+                    Button("Play onboarding") {
+                        dismiss()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                            store.attuned = false
+                            onPlayOnboarding?()
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
                     Button("Start over", role: .destructive) { confirmReset = true }
                         .frame(maxWidth: .infinity)
                 }

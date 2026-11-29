@@ -52,7 +52,9 @@ struct ProfileLayer: View {
             .frame(width: orbit.size.width, height: orbit.size.height, alignment: .top)
             .onChange(of: store.me) { _, _ in orbit.refreshMe() }
             .sheet(isPresented: $adding) { AddInterestsSheet(soul: soul) }
-            .sheet(isPresented: $orbit.showDetails) { DetailsSheet(pickOnAppear: orbit.pickPhoto) }
+            .sheet(isPresented: $orbit.showDetails) {
+                DetailsSheet(pickOnAppear: orbit.pickPhoto, onPlayOnboarding: { orbit.startStory() })
+            }
         }
     }
 

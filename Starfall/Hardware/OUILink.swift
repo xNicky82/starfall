@@ -47,6 +47,7 @@ final class OUILink: NSObject {
     @ObservationIgnored private var wantSearch = false
     @ObservationIgnored private var pairing = false
     @ObservationIgnored private var forgetting = false
+    @ObservationIgnored private var widened = false
     private var pairedID: UUID? = UserDefaults.standard.string(forKey: "oui.id").flatMap(UUID.init)
 
     /// Who you are to every OUI: 8 random bytes made once on this phone.
@@ -146,6 +147,7 @@ final class OUILink: NSObject {
 
     private func discover(_ p: CBPeripheral) {
         chars = [:]
+        widened = false
         p.discoverServices([OUIBLE.service])
     }
 
@@ -276,7 +278,18 @@ extension OUILink: CBCentralManagerDelegate {
 extension OUILink: CBPeripheralDelegate {
     func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
         guard let s = p.services?.first(where: { $0.uuid == OUIBLE.service }) else {
-            if pairing { fail("That doesn't look like an OUI.") }
+            // The filtered lookup can come back empty on a cached or half-ready link: ask for everything once.
+            if !widened {
+                widened = true
+                p.discoverServices(nil)
+                return
+            }
+            print("[oui] services on \(p.name ?? "?"): \(p.services?.map(\.uuid.uuidString) ?? []) error: \(String(describing: error))")
+            if pairing {
+                fail(error == nil
+                     ? "Your iPhone remembers this board from before. Turn Bluetooth off and on in Control Center, then try again."
+                     : "Lost the connection. Bring your OUI closer and try again.")
+            }
             return
         }
         p.discoverCharacteristics(nil, for: s)

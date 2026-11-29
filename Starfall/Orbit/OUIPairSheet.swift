@@ -135,3 +135,173 @@ struct OUIPairSheet: View {
         }
     }
 }
+
+// MARK: - Developer: a test friend on a second OUI
+
+/// Name a pretend friend, give them a personality, and hand a second OUI to them.
+/// Their orb then shows on Friends and moves in as the two boards come together.
+struct DevFriendSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    private var link: OUILink { OUILink.shared }
+    @State private var draft = OUILink.shared.devFriend ?? DevFriend()
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ZStack {
+                Text("Test friend").font(.display(17))
+                HStack {
+                    Spacer()
+                    Button("Done") { save(); dismiss() }
+                        .font(.app(15, .semibold)).foregroundStyle(OrbPalette.paper)
+                        .padding(.horizontal, 16).padding(.vertical, 9)
+                        .background(OrbPalette.ink, in: Capsule())
+                        .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 8)
+
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 0) {
+                    SoloOrb(soul: draft.soul).frame(width: 150, height: 150).frame(maxWidth: .infinity)
+
+                    header("Name")
+                    card {
+                        TextField("Name", text: $draft.name)
+                            .font(.app(16)).textContentType(.givenName).submitLabel(.done)
+                            .frame(minHeight: 50).padding(.horizontal, 16)
+                    }
+
+                    header("Personality")
+                    card {
+                        VStack(spacing: 14) {
+                            ForEach(Array(Catalog.axes.enumerated()), id: \.offset) { i, ax in
+                                AxisBar(name: ax.name, color: ax.element.color, value: Binding(
+                                    get: { i < draft.axes.count ? draft.axes[i] : 0.5 },
+                                    set: { v in if i < draft.axes.count { draft.axes[i] = v } }))
+                            }
+                        }
+                        .padding(16)
+                    }
+
+                    header("Their OUI")
+                    card { deviceRows }
+                }
+                .padding(.horizontal, 20).padding(.bottom, 40)
+            }
+        }
+        .foregroundStyle(OrbPalette.ink)
+        .background(Color(red: 0.929, green: 0.929, blue: 0.922).ignoresSafeArea())
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(30)
+        .onAppear { link.devPhase = .idle; link.startSearch() }
+        .onDisappear { save(); link.stopSearch() }
+    }
+
+    @ViewBuilder private var deviceRows: some View {
+        if let f = link.devFriend, case .idle = link.devPhase {
+            row(f.deviceName ?? "OUI", detail: signal)
+            hairline
+            Button { link.removeDevFriend(); draft = DevFriend() } label: {
+                Text("Remove test friend").font(.app(16)).foregroundStyle(Element.ember.color)
+                    .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading).padding(.horizontal, 16).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        } else {
+            switch link.devPhase {
+            case .working:
+                row("Setting it up", detail: "")
+            case .done:
+                row("\(draft.name)'s OUI is ready", detail: "")
+            case .failed(let m):
+                Text(m).font(.app(15)).foregroundStyle(OrbPalette.muted).padding(16)
+                hairline
+                candidates
+            case .idle:
+                candidates
+            }
+        }
+    }
+
+    /// Other OUIs in range (not yours). Tap one to hand it to the test friend.
+    @ViewBuilder private var candidates: some View {
+        let others = link.found.filter { $0.name != link.pairedName }
+        if others.isEmpty {
+            row("Looking for a second OUI", detail: "")
+        } else {
+            ForEach(Array(others.prefix(4).enumerated()), id: \.element.id) { i, f in
+                if i > 0 { hairline }
+                Button { save(); link.provisionDevFriend(f.id, as: draft) } label: {
+                    HStack {
+                        Text(f.name).font(.app(16)).foregroundStyle(OrbPalette.ink)
+                        Spacer()
+                        Text("Use for \(draft.name)").font(.app(15, .semibold)).foregroundStyle(OrbPalette.paper)
+                            .padding(.horizontal, 12).padding(.vertical, 7)
+                            .background(OrbPalette.ink, in: Capsule())
+                    }
+                    .frame(minHeight: 50).padding(.horizontal, 16).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private var signal: String {
+        guard let r = link.devRSSI, let s = link.devSeen, Date().timeIntervalSince(s) < 8 else { return "Out of range" }
+        return r > -55 ? "Right beside you" : r > -70 ? "Close" : "In the room"
+    }
+
+    /// Keep the name and personality as they're edited; the token and device stay with the friend.
+    private func save() {
+        guard var f = link.devFriend else { return }
+        f.name = draft.name; f.axes = draft.axes
+        if f != link.devFriend { link.devFriend = f; link.onDevEdited?() }
+    }
+
+    private func header(_ t: String) -> some View {
+        Text(t).font(.app(13, .semibold)).foregroundStyle(OrbPalette.muted)
+            .padding(.leading, 4).padding(.top, 22).padding(.bottom, 8)
+    }
+    private func card<C: View>(@ViewBuilder _ content: () -> C) -> some View {
+        VStack(spacing: 0) { content() }
+            .background(Color.white.opacity(0.7), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+    private func row(_ t: String, detail: String) -> some View {
+        HStack {
+            Text(t).font(.app(16))
+            Spacer()
+            Text(detail).font(.app(15)).foregroundStyle(OrbPalette.muted)
+        }
+        .frame(minHeight: 50).padding(.horizontal, 16)
+    }
+    private var hairline: some View { Rectangle().fill(OrbPalette.hair).frame(height: 0.5).padding(.leading, 16) }
+}
+
+/// One side of a personality: a name and a colour bar you drag.
+struct AxisBar: View {
+    let name: String
+    let color: Color
+    @Binding var value: Double
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(name).font(.app(14, .medium))
+            GeometryReader { g in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(OrbPalette.ink.opacity(0.08))
+                    Capsule().fill(color).frame(width: max(14, g.size.width * value))
+                }
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0).onChanged { v in
+                    let nv = min(1, max(0, v.location.x / g.size.width))
+                    if Int(nv * 10) != Int(value * 10) { Resonator.shared.tick() }
+                    value = nv
+                })
+            }
+            .frame(height: 14)
+        }
+        .accessibilityElement()
+        .accessibilityLabel(name)
+        .accessibilityValue("\(Int(value * 100)) percent")
+        .accessibilityAdjustableAction { d in value = min(1, max(0, value + (d == .increment ? 0.1 : -0.1))) }
+    }
+}

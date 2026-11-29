@@ -12,6 +12,45 @@ enum OUIBLE {
     static let info      = CBUUID(string: "53544641-4C4C-0000-0000-000000000007")
 }
 
+/// Developer only: a second OUI that pretends to belong to a friend, so two boards can be tried on one phone.
+/// It gets its own owner token, a name and a personality; the app shows it on Friends and moves it with the signal.
+struct DevFriend: Codable, Equatable {
+    var id = UUID()
+    var name = "Sam"
+    var token: Data = Data((0..<8).map { _ in UInt8.random(in: 1...255) })
+    /// Creativity, Extroversion, Adventure, Drive, Depth (Catalog.axes order), 0 to 1.
+    var axes: [Double] = [0.7, 0.5, 0.6, 0.3, 0.5]
+    var deviceName: String?
+
+    var tokenHex: String { token.map { String(format: "%02x", $0) }.joined() }
+
+    /// The person behind the test OUI, built from the personality sliders.
+    var soul: Soul {
+        var s = Soul(name: name)
+        s.id = id
+        var ax: [String: Double] = [:]
+        for (i, a) in Catalog.axes.enumerated() where i < axes.count { ax[a.element.rawValue] = max(Catalog.axisMin, axes[i]) }
+        s.axes = ax
+        // two interests from each of their strongest sides, so cards have something to share
+        let order = axes.indices.sorted { axes[$0] > axes[$1] }
+        for (rank, i) in order.prefix(3).enumerated() where i < Catalog.axes.count {
+            let el = Catalog.axes[i].element
+            for f in Catalog.axisInterests.filter({ $0.element == el }).prefix(2) { s.setInterest(f.id, Double(16 - rank * 4)) }
+        }
+        var b = Basics(); b.age = 27; b.location = "Toronto"; b.status = .working
+        s.basics = b
+        return s
+    }
+
+    static var saved: DevFriend? {
+        get { UserDefaults.standard.data(forKey: "dev.friend").flatMap { try? JSONDecoder().decode(DevFriend.self, from: $0) } }
+        set {
+            if let v = newValue, let d = try? JSONEncoder().encode(v) { UserDefaults.standard.set(d, forKey: "dev.friend") }
+            else { UserDefaults.standard.removeObject(forKey: "dev.friend") }
+        }
+    }
+}
+
 /// Your OUI: finding it, pairing with it, staying connected, and hearing about other OUIs nearby.
 /// Bluetooth only wakes up once you've paired or opened "Pair with OUI", so nobody gets a permission prompt for nothing.
 @Observable
@@ -39,6 +78,22 @@ final class OUILink: NSObject {
     var nearbyNow: [Nearby] { nearby.filter { Date().timeIntervalSince($0.seen) < 30 } }
     /// Something worth a toast ("Someone with an OUI is nearby").
     @ObservationIgnored var onEvent: ((String) -> Void)?
+
+    // MARK: Developer: the test friend's OUI
+    enum DevPhase: Equatable { case idle, working(UUID), done, failed(String) }
+    var devFriend: DevFriend? = DevFriend.saved { didSet { DevFriend.saved = devFriend } }
+    var devPhase: DevPhase = .idle
+    /// How strongly your OUI hears the test friend's (dBm), and when it last did.
+    var devRSSI: Int?
+    var devSeen: Date?
+    /// Called when the test friend's signal changes (Friends moves their orb).
+    @ObservationIgnored var onDevSignal: (() -> Void)?
+    /// Called when the test friend's name or personality changes.
+    @ObservationIgnored var onDevEdited: (() -> Void)?
+    @ObservationIgnored private var devPeripheral: CBPeripheral?
+    @ObservationIgnored private var devChars: [CBUUID: CBCharacteristic] = [:]
+    @ObservationIgnored private var devStep = 0
+    @ObservationIgnored private var devTarget: DevFriend?
 
     @ObservationIgnored private var central: CBCentralManager?
     @ObservationIgnored private var peripheral: CBPeripheral?
@@ -99,6 +154,43 @@ final class OUILink: NSObject {
             self.fail("Couldn't reach that OUI. Bring it closer and try again.")
         }
         Resonator.shared.play(.tick)
+    }
+
+    /// Turn a second OUI into the test friend's: claim it, then hand it to the friend's token.
+    func provisionDevFriend(_ id: UUID, as friend: DevFriend) {
+        guard let c = central, let p = discovered[id] else { return }
+        c.stopScan()
+        devTarget = friend
+        devStep = 0
+        devChars = [:]
+        devPeripheral = p
+        p.delegate = self
+        devPhase = .working(id)
+        c.connect(p)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self] in
+            guard let self, self.devPhase == .working(id) else { return }
+            self.devFail("Couldn't reach that OUI. Bring it closer and try again.")
+        }
+    }
+    func removeDevFriend() {
+        devFriend = nil; devRSSI = nil; devSeen = nil; devPhase = .idle
+        onDevSignal?()
+    }
+    private func devFail(_ m: String) {
+        if let p = devPeripheral { central?.cancelPeripheralConnection(p) }
+        devPeripheral = nil
+        devPhase = .failed(m)
+    }
+    private func devFinish() {
+        guard var f = devTarget else { return }
+        f.deviceName = found.first { $0.id == devPeripheral?.identifier }?.name ?? devPeripheral?.name ?? "OUI"
+        devFriend = f
+        onDevEdited?()
+        if let p = devPeripheral { central?.cancelPeripheralConnection(p) }
+        devPeripheral = nil
+        devPhase = .done
+        Resonator.shared.play(.snap)
+        onDevSignal?()
     }
 
     func forget() {
@@ -195,6 +287,12 @@ final class OUILink: NSObject {
         let id = d.prefix(8).map { String(format: "%02x", $0) }.joined()
         let rssi = Int(Int8(bitPattern: d[d.startIndex + 8]))
         let now = Date()
+        if let f = devFriend, f.tokenHex == id {
+            devRSSI = devRSSI.map { ($0 * 2 + rssi) / 3 } ?? rssi
+            devSeen = now
+            onDevSignal?()
+            return
+        }
         if let i = nearby.firstIndex(where: { $0.id == id }) {
             let away = now.timeIntervalSince(nearby[i].seen) > 60
             nearby[i].rssi = rssi; nearby[i].seen = now
@@ -255,15 +353,18 @@ extension OUILink: CBCentralManagerDelegate {
 
     func centralManager(_ c: CBCentralManager, didConnect p: CBPeripheral) {
         p.delegate = self
+        if p === devPeripheral { p.discoverServices([OUIBLE.service]); return }
         discover(p)
     }
 
     func centralManager(_ c: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) {
+        if p === devPeripheral { devFail("Couldn't reach that OUI. Bring it closer and try again."); return }
         if pairing { fail("Couldn't reach that OUI. Bring it closer and try again.") }
         else if p.identifier == pairedID { c.connect(p) }
     }
 
     func centralManager(_ c: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
+        if p === devPeripheral { if case .working = devPhase { devFail("Lost the connection. Try again.") }; return }
         guard p.identifier == peripheral?.identifier else { return }
         connected = false
         chars = [:]
@@ -277,6 +378,10 @@ extension OUILink: CBCentralManagerDelegate {
 
 extension OUILink: CBPeripheralDelegate {
     func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
+        if p === devPeripheral {
+            guard let s = p.services?.first(where: { $0.uuid == OUIBLE.service }) else { devFail("That doesn't look like an OUI."); return }
+            p.discoverCharacteristics(nil, for: s); return
+        }
         guard let s = p.services?.first(where: { $0.uuid == OUIBLE.service }) else {
             // The filtered lookup can come back empty on a cached or half-ready link: ask for everything once.
             if !widened {
@@ -296,6 +401,12 @@ extension OUILink: CBPeripheralDelegate {
     }
 
     func peripheral(_ p: CBPeripheral, didDiscoverCharacteristicsFor s: CBService, error: Error?) {
+        if p === devPeripheral {
+            for c in s.characteristics ?? [] { devChars[c.uuid] = c }
+            // step 0: claim it as yours (works if it's free or already yours)
+            guard let o = devChars[OUIBLE.owner] else { devFail("That OUI needs new firmware."); return }
+            p.writeValue(token, for: o, type: .withResponse); return
+        }
         for c in s.characteristics ?? [] { chars[c.uuid] = c }
         guard let owner = chars[OUIBLE.owner] else { if pairing { fail("That OUI needs new firmware.") }; return }
         // say who we are; the OUI either takes us as its owner, recognises us, or refuses
@@ -303,6 +414,11 @@ extension OUILink: CBPeripheralDelegate {
     }
 
     func peripheral(_ p: CBPeripheral, didWriteValueFor c: CBCharacteristic, error: Error?) {
+        if p === devPeripheral {
+            if error != nil { devFail("Setting it up didn't go through. Try again."); return }
+            if let i = devChars[OUIBLE.info] { p.readValue(for: i) }
+            return
+        }
         guard c.uuid == OUIBLE.owner, !forgetting else { return }
         if error != nil { if pairing { fail("Pairing didn't go through. Try again.") }; return }
         if let info = chars[OUIBLE.info] { p.readValue(for: info) }
@@ -310,6 +426,17 @@ extension OUILink: CBPeripheralDelegate {
 
     func peripheral(_ p: CBPeripheral, didUpdateValueFor c: CBCharacteristic, error: Error?) {
         guard let d = c.value else { return }
+        if p === devPeripheral {
+            guard c.uuid == OUIBLE.info, let f = devTarget, let o = devChars[OUIBLE.owner] else { return }
+            let state = d.count >= 2 ? d[d.startIndex + 1] : 0
+            switch (devStep, state) {
+            case (0, 1): devStep = 1; p.writeValue(f.token, for: o, type: .withResponse)   // ours now: hand it to the friend
+            case (0, _): devStep = 2; p.writeValue(f.token, for: o, type: .withResponse)   // maybe it's already the friend's
+            case (_, 1): devFinish()
+            default: devFail("That OUI belongs to someone else. Hold its BOOT button for 3 seconds, then try again.")
+            }
+            return
+        }
         switch c.uuid {
         case OUIBLE.info:
             let state = d.count >= 2 ? d[d.startIndex + 1] : 0

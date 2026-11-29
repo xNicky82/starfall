@@ -15,6 +15,7 @@ struct DetailsSheet: View {
     var onPlayOnboarding: (() -> Void)?
     @State private var picking = false
     @State private var pairingOUI = false
+    @State private var devFriend = false
     @State private var confirmForget = false
     @AppStorage("pref.haptics") private var haptics = true
     @AppStorage("pref.neverMet") private var neverMet = true
@@ -85,6 +86,20 @@ struct DetailsSheet: View {
                         .buttonStyle(.plain)
                     }
 
+                    header("Developer")
+                    card {
+                        Button { devFriend = true } label: {
+                            HStack {
+                                Text("Test friend OUI").font(.app(16)).foregroundStyle(OrbPalette.ink)
+                                Spacer()
+                                Text(OUILink.shared.devFriend?.name ?? "Off").font(.app(15)).foregroundStyle(OrbPalette.muted)
+                            }
+                            .settingsRow()
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+
                     card {
                         Button { confirmReset = true } label: {
                             Text("Start over").font(.app(16, .medium)).foregroundStyle(Element.ember.color)
@@ -113,6 +128,7 @@ struct DetailsSheet: View {
             Text("Your nature, interests, values, bonds and photo are erased.")
         }
         .sheet(isPresented: $pairingOUI) { OUIPairSheet() }
+        .sheet(isPresented: $devFriend) { DevFriendSheet() }
         .photosPicker(isPresented: $picking, selection: $pick, matching: .images)
         .onAppear { if pickOnAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { picking = true } } }
         .onChange(of: pick) { _, item in

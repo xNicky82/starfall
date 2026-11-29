@@ -165,7 +165,8 @@ final class Orbit {
         let like: OrbEngine.Likeness = { a, b in
             let key = a.id.uuidString < b.id.uuidString ? a.id.uuidString + b.id.uuidString : b.id.uuidString + a.id.uuidString
             let r: Resonance
-            if let c = cache[key] { r = c } else { r = Resonance.between(a, b); cache[key] = r }
+            let dev = OUILink.shared.devFriend?.id // the test friend can be re-tuned at any time, so never cache them
+            if a.id != dev, b.id != dev, let c = cache[key] { r = c } else { r = Resonance.between(a, b); if a.id != dev && b.id != dev { cache[key] = r } }
             let ea = a.elements, eb = b.elements
             let shared = Element.allCases.map { min(ea[$0] ?? 0, eb[$0] ?? 0) }
             return (Orbit.sim(r.score), shared)
@@ -191,6 +192,12 @@ final class Orbit {
         }
         // your OUI: reconnect quietly if you've paired one, and let it speak up through toasts
         OUILink.shared.onEvent = { [weak self] msg in self?.show(msg) }
+        OUILink.shared.onDevSignal = { [weak self] in self?.devSignalChanged() }
+        OUILink.shared.onDevEdited = { [weak self] in
+            guard let self, let d = self.devSoul else { return }
+            if self.engine.get(d.id) != nil { self.engine.replace(d.id, with: d) }
+            self.apply()
+        }
         OUILink.shared.wake()
     }
 
@@ -200,6 +207,7 @@ final class Orbit {
     var friends: [Soul] {
         let bonded = store.bonded.compactMap { store.soul($0.soulID) }
         var out = bonded
+        if let d = devSoul { out.insert(d, at: 0) } // the test friend's OUI (developer setting)
         for s in others where out.count < 12 && !out.contains(where: { $0.id == s.id }) { out.append(s) }
         return Array(out.prefix(Orbit.maxOrbs - 2))
     }
@@ -207,7 +215,25 @@ final class Orbit {
         let f = Set(friends.map(\.id))
         return Array(others.filter { !f.contains($0.id) }.prefix(6))
     }
-    func soul(_ id: UUID) -> Soul? { id == me.id ? me : others.first { $0.id == id } }
+    func soul(_ id: UUID) -> Soul? { id == me.id ? me : id == devSoul?.id ? devSoul : others.first { $0.id == id } }
+    /// The test friend from Settings > Developer, if there is one.
+    var devSoul: Soul? { OUILink.shared.devFriend?.soul }
+    /// Where the test friend sits on Friends: the stronger your OUI hears theirs, the closer they come.
+    private func devRing() -> (R: Double, live: Bool) {
+        let l = OUILink.shared
+        guard let rssi = l.devRSSI, let seen = l.devSeen, Date().timeIntervalSince(seen) < 8 else { return (Orbit.rings[1] * 1.08, false) }
+        let k = min(1, max(0, Double(rssi + 92) / 50)) // -92 dBm across the room .. -42 dBm side by side
+        return (Orbit.rings[1] * 1.05 - (Orbit.rings[1] * 1.05 - 0.24) * k, true)
+    }
+    /// Called whenever the test friend's signal changes.
+    func devSignalChanged() {
+        guard tab == .friends, story == nil, !attuning else { return }
+        guard let d = devSoul, let o = engine.get(d.id), var ob = o.orbit else { apply(); return }
+        ob.R = devRing().R
+        o.orbit = ob
+    }
+    @ObservationIgnored private var devCheckAt = 0.0
+
     func isFriend(_ id: UUID) -> Bool { friends.contains { $0.id == id } }
 
     func resonance(_ a: Soul, _ b: Soul) -> Resonance {
@@ -271,6 +297,8 @@ final class Orbit {
         story?.tick(dt)
         engine.step(dt)
         updateProfileSolo()
+        // the test friend drifts back out when its signal goes quiet
+        if devSoul != nil, tab == .friends, engine.t - devCheckAt > 1 { devCheckAt = engine.t; devSignalChanged() }
         stepTabOrb(dt)
         frame &+= 1
     }
@@ -346,11 +374,14 @@ final class Orbit {
             let z = min(0.56, Double(size.width) / U * 0.5)
             targetZoom = z; setFieldRegion(z)
             // two circles you choose: close (2 to 6) inside, everyone else outside. Neighbours on a ring click most.
-            let all = friends
+            let devID = devSoul?.id
+            let all = friends.filter { $0.id != devID }
             let inner = ringOrder(all.filter { closeCircle.contains($0.id) }), outer = ringOrder(all.filter { !closeCircle.contains($0.id) })
             var ts: [Target] = []
-            for (i, f) in inner.enumerated() { ts.append(Target(soul: f, r: Orbit.radius(of: f), orbit: (a: -Double.pi / 2 + Double(i) * 2 * Double.pi / Double(inner.count), R: Orbit.rings[0], dir: 1.0))) }
-            for (i, f) in outer.enumerated() { ts.append(Target(soul: f, r: Orbit.radius(of: f), orbit: (a: -Double.pi / 2 + (Double(i) + 0.5) * 2 * Double.pi / Double(outer.count), R: Orbit.rings[1], dir: -1.0))) }
+            // the test friend's OUI: on its own path, drawn in as the two boards come together
+            if let d = devSoul { ts.append(Target(soul: d, r: Orbit.radius(of: d), orbit: (a: Double.pi * 0.25, R: devRing().R, dir: 0.6))) }
+            for (f, a, R) in organicRing(inner, R: Orbit.rings[0], start: -Double.pi / 2) { ts.append(Target(soul: f, r: Orbit.radius(of: f), orbit: (a: a, R: R, dir: 1.0))) }
+            for (f, a, R) in organicRing(outer, R: Orbit.rings[1], start: -Double.pi / 2 + Double.pi / Double(max(1, outer.count))) { ts.append(Target(soul: f, r: Orbit.radius(of: f), orbit: (a: a, R: R, dir: -1.0))) }
             scene(ts)
             // what you share leans toward you
             for o in engine.orbs where !o.anchor && o.alive {
@@ -369,6 +400,28 @@ final class Orbit {
             pinProfile(you)
         }
     }
+    /// A ring that feels grown, not drawn: friends who click sit closer together along it, so loose little
+    /// groups form with wider gaps between them, and each sits a touch nearer or further depending on how
+    /// much they share with you (plus a small fixed wobble of their own).
+    private func organicRing(_ list: [Soul], R: Double, start: Double) -> [(Soul, Double, Double)] {
+        let n = list.count
+        guard n > 1 else { return list.map { ($0, start, R) } }
+        var gaps: [Double] = []
+        for i in 0..<n {
+            let s = likeFn(list[i], list[(i + 1) % n]).0 // 0 = nothing in common, 1 = alike
+            gaps.append(0.55 + 0.9 * (1 - s))
+        }
+        let total = gaps.reduce(0, +)
+        var out: [(Soul, Double, Double)] = [], a = start
+        for (i, f) in list.enumerated() {
+            let withYou = likeFn(me, f).0
+            let wobble = sin(Double(f.id.uuid.0) * 0.61 + Double(f.id.uuid.1)) * 0.025
+            out.append((f, a, R * (1 + 0.06 * (0.5 - withYou) + wobble)))
+            a += gaps[i] / total * 2 * .pi
+        }
+        return out
+    }
+
     /// Your orb alone, enlarged at the top with every band fanned upward.
     private func pinProfile(_ you: Orb) {
         targetZoom = 1

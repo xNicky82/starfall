@@ -232,6 +232,12 @@ class OwnerCallbacks : public NimBLECharacteristicCallbacks {
     } else if (memcmp(owner, t, 8) == 0) { // the owner, coming back
       claimed = true;
       patternWave();
+    } else if (claimed) {                // the owner hands it to someone else (the app's test friend uses this)
+      memcpy(owner, t, 8);
+      saveOwner();
+      advDirty = true;
+      patternPaired();
+      Serial.println("[oui] handed over to a new owner");
     } else {
       claimed = false;                   // someone else's phone: keep the owner
       Serial.println("[oui] pairing refused: this OUI already has an owner (hold BOOT 3s to reset)");
@@ -399,7 +405,20 @@ void loop() {
   int level = scoreLevel(now);
   int motor = level > 0 ? level : 0;
   if (level < 0) {
-    if (!hasOwner) level = (int)(70 * (0.5f - 0.5f * cosf(now / 2400.0f * 2 * PI)));     // breathing: pair me
+    // the nearest OUI sets a heartbeat: slow when it's across the room, quick when it's right beside you
+    int nearest = -127;
+    portENTER_CRITICAL(&seenMux);
+    for (int i = 0; i < MAX_SEEN; i++) if (seen[i].used && now - seen[i].heard < 4000 && seen[i].rssi > nearest) nearest = seen[i].rssi;
+    portEXIT_CRITICAL(&seenMux);
+    static uint32_t beatAt = 0;
+    if (hasOwner && nearest > -100) {
+      float k = constrain((nearest + 92) / 52.0f, 0.0f, 1.0f);          // -92 dBm far .. -40 dBm touching
+      uint32_t period = (uint32_t)(1800 - 1650 * k);                      // 1.8 s .. 150 ms
+      if (now - beatAt > period) beatAt = now;
+      uint32_t in = now - beatAt;
+      level = in < 60 ? (int)(90 + 165 * k) : (k > 0.85f ? 25 : 0);       // touching: it stays lit between beats
+    }
+    else if (!hasOwner) level = (int)(70 * (0.5f - 0.5f * cosf(now / 2400.0f * 2 * PI)));     // breathing: pair me
     else if (phoneConnected) level = 10;                                                  // a low glow: with you
     else level = (now % 4000) < 60 ? 120 : 0;                                             // a blip: looking for you
     if (!scorePending) beatCount = 0;

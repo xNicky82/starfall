@@ -11,36 +11,48 @@ struct ProfileLayer: View {
     var body: some View {
         if let me = store.me {
             let soul = Binding<Soul>(get: { store.me ?? me }, set: { store.me = $0 })
-            VStack(spacing: 0) {
+            // the whole page scrolls (your orb with it); only the title and settings stay put
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 28) {
+                    ProfileHero(soul: soul, stats: [(orbit.friends.count, "friends"),
+                                                    (me.interests.count, "interests")])
+                    axesSection(soul)
+                    interestsSection(me, soul)
+                }
+                .foregroundStyle(OrbPalette.ink)
+                .padding(.horizontal, 20)
+                .padding(.top, orbit.profilePanelTop)
+                .padding(.bottom, orbit.size.height - orbit.barTop + 24)
+                .frame(maxWidth: 520)
+                .frame(maxWidth: .infinity)
+                .background(GeometryReader { g in
+                    Color.clear.preference(key: ProfileScrollKey.self, value: g.frame(in: .named("profileScroll")).minY)
+                })
+            }
+            .coordinateSpace(name: "profileScroll")
+            .onPreferenceChange(ProfileScrollKey.self) { y in orbit.setProfileScroll(-y) }
+            .overlay(alignment: .top) {
                 OrbitHeader(orbit: orbit, title: "Profile", subtitle: "") {
-                    Button { orbit.showDetails = true } label: {
-                        Text(store.photo == nil ? "Add photo" : "Photo")
-                            .font(.app(15, .semibold))
+                    Button { orbit.pickPhoto = false; orbit.showDetails = true } label: {
+                        Image(systemName: "gearshape")
+                            .font(.system(size: 19, weight: .medium))
                             .foregroundStyle(OrbPalette.ink)
-                            .padding(.horizontal, 16).padding(.vertical, 10)
+                            .frame(width: 44, height: 44)
                             .glassCapsule()
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("Settings")
                 }
-                ScrollView(showsIndicators: false) {
-                    VStack(alignment: .leading, spacing: 28) {
-                        ProfileHero(soul: soul, stats: [(orbit.friends.count, "friends"),
-                                                        (me.interests.count, "interests")])
-                        axesSection(soul)
-                        interestsSection(me, soul)
-                    }
-                    .foregroundStyle(OrbPalette.ink)
-                    .padding(.horizontal, 20)
-                    .padding(.top, max(0, orbit.profilePanelTop - (orbit.insets.top + 76)))
-                    .padding(.bottom, orbit.size.height - orbit.barTop + 24)
-                    .frame(maxWidth: 520)
-                    .frame(maxWidth: .infinity)
-                }
+                .padding(.bottom, 14)
+                .background(
+                    LinearGradient(stops: [.init(color: OrbPalette.ground, location: 0), .init(color: OrbPalette.ground, location: 0.7),
+                                           .init(color: OrbPalette.ground.opacity(0), location: 1)], startPoint: .top, endPoint: .bottom)
+                        .allowsHitTesting(false))
             }
             .frame(width: orbit.size.width, height: orbit.size.height, alignment: .top)
             .onChange(of: store.me) { _, _ in orbit.refreshMe() }
             .sheet(isPresented: $adding) { AddInterestsSheet(soul: soul) }
-            .sheet(isPresented: $orbit.showDetails) { DetailsSheet() }
+            .sheet(isPresented: $orbit.showDetails) { DetailsSheet(pickOnAppear: orbit.pickPhoto) }
         }
     }
 
@@ -447,4 +459,9 @@ struct ProfilePhoto: View {
         .frame(width: orbit.size.width, height: orbit.size.height, alignment: .topLeading)
         .allowsHitTesting(false)
     }
+}
+
+struct ProfileScrollKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }

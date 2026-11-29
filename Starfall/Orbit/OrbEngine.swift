@@ -180,7 +180,7 @@ final class OrbEngine {
         for i in orbs.indices {
             for j in orbs.indices where j > i {
                 let a = orbs[i], b = orbs[j]
-                let l = (a.cheap || b.cheap) ? (sim: 0.84, shared: [Double](repeating: 0, count: 5)) : like(a.soul, b.soul)
+                let l = (a.cheap || b.cheap) ? (sim: (a.pit && b.pit) ? 0.4 : 0.84, shared: [Double](repeating: 0, count: 5)) : like(a.soul, b.soul)
                 let seed = (Double(i) * 7.13 + Double(j) * 3.71).truncatingRemainder(dividingBy: 10)
                 pairs.append(OrbPair(a: a, b: b, sim: l.sim, shared: l.shared,
                                      e: old[a.id.uuidString + b.id.uuidString] ?? 0, seed: seed))
@@ -306,6 +306,7 @@ final class OrbEngine {
             let rest = sum * (1.9 - 0.82 * sim), range = sum * 3.4
             var f = 0.0
             let springy = a.orbit == nil && b.orbit == nil && !a.fly && !b.fly && !a.nospring && !b.nospring
+                && !(a.pit && b.pit) // pit balls only touch and goo; their drifting spots hold the shape, so they never pull into one mass
             if d < range && springy {
                 let g = d - rest
                 f = max(-sum, min(sum, g)) * (g > 0 ? 0.3 + 1.1 * sim : 1.6)

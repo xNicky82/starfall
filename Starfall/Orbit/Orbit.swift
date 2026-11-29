@@ -234,6 +234,30 @@ final class Orbit {
     }
     @ObservationIgnored private var devCheckAt = 0.0
 
+    // MARK: Finder on Home: walk toward the test friend's OUI
+
+    @ObservationIgnored private var finderOn = false
+    /// How far from your orb the test friend sits on Home for a distance in feet: right beside you at 1 ft, the edge at 150.
+    func finderRadius(_ feet: Double) -> Double {
+        let k = min(1, max(0, log10(max(1, feet)) / log10(150)))
+        return Orbit.radius(of: me, isMe: true) * 1.9 + k * 0.36
+    }
+    /// Where the test friend's orb belongs: straight up (ahead) until the direction is known,
+    /// then wherever they are relative to where the phone points.
+    func finderSpot(_ you: Orb) -> SIMD2<Double> {
+        let f = OUILink.shared.finder
+        let R = finderRadius(f.feet ?? 150)
+        var a = -Double.pi / 2
+        if let b = f.bearing, let h = f.heading { a += (b - h) * .pi / 180 }
+        return SIMD2(you.x + cos(a) * R, you.y + sin(a) * R)
+    }
+    private func updateFinder() {
+        let want = tab == .home && story == nil && !attuning && devSoul != nil
+        if want != finderOn { finderOn = want; OUILink.shared.setFinding(want) }
+        guard want, let d = devSoul, let o = engine.get(d.id), let you = engine.get(me.id) else { return }
+        o.pin = finderSpot(you)
+    }
+
     func isFriend(_ id: UUID) -> Bool { friends.contains { $0.id == id } }
 
     func resonance(_ a: Soul, _ b: Soul) -> Resonance {
@@ -297,6 +321,7 @@ final class Orbit {
         story?.tick(dt)
         engine.step(dt)
         updateProfileSolo()
+        updateFinder()
         // the test friend drifts back out when its signal goes quiet
         if devSoul != nil, tab == .friends, engine.t - devCheckAt > 1 { devCheckAt = engine.t; devSignalChanged() }
         stepTabOrb(dt)
@@ -369,7 +394,10 @@ final class Orbit {
         switch tab {
         case .home:
             targetZoom = 1; setFieldRegion(1)
-            scene(homeField.compactMap { soul($0) }.map { Target(soul: $0, r: Orbit.radius(of: $0)) })
+            var ts = homeField.compactMap { soul($0) }.map { Target(soul: $0, r: Orbit.radius(of: $0)) }
+            // the test friend's OUI: placed by the finder (distance and, once known, direction)
+            if let d = devSoul { ts.insert(Target(soul: d, r: Orbit.radius(of: d), pin: finderSpot(you)), at: 0) }
+            scene(ts)
         case .friends:
             let z = min(0.56, Double(size.width) / U * 0.5)
             targetZoom = z; setFieldRegion(z)

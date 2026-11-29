@@ -2,6 +2,50 @@ import SwiftUI
 
 // MARK: - Home: people around you appear as colour glows in the corners
 
+/// Home, with a test friend's OUI around: a faint ring for how far they are, their name and distance
+/// under their orb, and (until the compass has worked out which way) a nudge to turn slowly.
+struct FinderMarks: View {
+    let orbit: Orbit
+
+    var body: some View {
+        let _ = orbit.frame
+        let f = OUILink.shared.finder
+        if let d = orbit.devSoul, let you = orbit.engine.get(orbit.me.id), let o = orbit.engine.get(d.id) {
+            let c = orbit.toScreen(you.x, you.y)
+            let p = orbit.toScreen(o.x, o.y)
+            let R = hypot(p.x - c.x, p.y - c.y)
+            ZStack(alignment: .topLeading) {
+                Circle()
+                    .strokeBorder(OrbPalette.ink.opacity(f.live ? 0.14 : 0.06), style: StrokeStyle(lineWidth: 1, dash: [2, 5]))
+                    .frame(width: R * 2, height: R * 2)
+                    .position(c)
+                Text(f.live ? "\(d.name) · \(Self.feet(f.feet))" : "\(d.name) · out of range")
+                    .font(.app(13, .semibold)).foregroundStyle(OrbPalette.paper)
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(OrbPalette.ink, in: Capsule())
+                    .fixedSize()
+                    .position(x: p.x, y: p.y + CGFloat(o.r * orbit.U * orbit.zoom) + 18)
+                if f.live && f.bearing == nil {
+                    Text(f.heading == nil ? "Walk around to find \(d.name)" : "Turn slowly to find \(d.name)")
+                        .font(.app(14, .medium)).foregroundStyle(OrbPalette.muted)
+                        .fixedSize()
+                        .position(x: orbit.size.width / 2, y: orbit.barTop - 34)
+                }
+            }
+            .allowsHitTesting(false)
+            .animation(.easeInOut(duration: 0.3), value: f.bearing == nil)
+        }
+    }
+
+    /// "Right here", "about 4 ft", "about 25 ft", "about 80 ft"
+    static func feet(_ f: Double?) -> String {
+        guard let f else { return "nearby" }
+        if f < 1.5 { return "right here" }
+        let n = f < 10 ? f.rounded() : f < 50 ? (f / 5).rounded() * 5 : (f / 10).rounded() * 10
+        return "about \(Int(n)) ft"
+    }
+}
+
 struct HomeGlows: View {
     let orbit: Orbit
 
@@ -9,6 +53,7 @@ struct HomeGlows: View {
         let _ = orbit.frame
         let ids = Array(orbit.homeQueue.prefix(4))
         ZStack(alignment: .topLeading) {
+            FinderMarks(orbit: orbit)
             ForEach(Array(ids.enumerated()), id: \.element) { i, id in
                 if let s = orbit.soul(id) {
                     let p = corner(i)

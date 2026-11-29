@@ -1,5 +1,6 @@
 import Foundation
 import CoreBluetooth
+import CoreLocation
 import Observation
 
 /// Bluetooth UUIDs shared with the OUI firmware (firmware/oui/src/main.cpp).
@@ -95,6 +96,26 @@ final class OUILink: NSObject {
     @ObservationIgnored private var devStep = 0
     @ObservationIgnored private var devTarget: DevFriend?
 
+    // MARK: Finder (Home): how far the test friend is, and which way
+    /// What the finder knows right now.
+    struct Finder: Equatable {
+        var feet: Double?        // rough distance from the phone's own signal (falls back to your OUI's)
+        var bearing: Double?     // compass degrees toward them, once you've turned enough to tell
+        var heading: Double?     // where the phone points right now, compass degrees
+        var live = false         // heard in the last 8 seconds
+    }
+    var finder = Finder()
+    @ObservationIgnored private var finding = false
+    @ObservationIgnored private var phoneSamples: [(t: Date, rssi: Int)] = []
+    /// 24 slices of the compass (15 degrees each): the strongest signal heard while facing each way.
+    @ObservationIgnored private var slices = [(rssi: Double, t: Date)?](repeating: nil, count: 24)
+    @ObservationIgnored private lazy var compass: CLLocationManager = {
+        let m = CLLocationManager()
+        m.delegate = self
+        m.headingFilter = 2
+        return m
+    }()
+
     @ObservationIgnored private var central: CBCentralManager?
     @ObservationIgnored private var peripheral: CBPeripheral?
     @ObservationIgnored private var discovered: [UUID: CBPeripheral] = [:]
@@ -134,7 +155,7 @@ final class OUILink: NSObject {
     }
     func stopSearch() {
         wantSearch = false
-        central?.stopScan()
+        if finding { scanForFinder() } else { central?.stopScan() }
         if case .searching = phase { phase = isPaired ? .paired : .idle }
         if case .failed = phase { phase = isPaired ? .paired : .idle }
     }
@@ -154,6 +175,54 @@ final class OUILink: NSObject {
             self.fail("Couldn't reach that OUI. Bring it closer and try again.")
         }
         Resonator.shared.play(.tick)
+    }
+
+    /// Home is open: listen for the test friend's OUI straight from the phone and follow the compass.
+    func setFinding(_ on: Bool) {
+        guard on != finding else { return }
+        finding = on
+        if on {
+            start()
+            if central?.state == .poweredOn { scanForFinder() }
+            if CLLocationManager.headingAvailable() { compass.startUpdatingHeading() }
+        } else {
+            compass.stopUpdatingHeading()
+            if !wantSearch { central?.stopScan() }
+        }
+    }
+    private func scanForFinder() {
+        central?.scanForPeripherals(withServices: [OUIBLE.service], options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
+    }
+    /// One reading of the test friend's signal at the phone.
+    private func phoneHeard(_ rssi: Int) {
+        let now = Date()
+        phoneSamples.append((now, rssi))
+        phoneSamples.removeAll { now.timeIntervalSince($0.t) > 4 }
+        if let h = finder.heading {
+            // your body blocks the signal behind you: the slice you face when it's strongest points at them
+            let i = Int(((h + 7.5).truncatingRemainder(dividingBy: 360)) / 15) % 24
+            let old = slices[i].flatMap { now.timeIntervalSince($0.t) < 25 ? $0.rssi : nil }
+            slices[i] = ((old.map { $0 * 0.6 + Double(rssi) * 0.4 } ?? Double(rssi)), now)
+        }
+        refreshFinder()
+    }
+    private func refreshFinder() {
+        let now = Date()
+        // distance: the median of the last few readings, through a simple path-loss curve
+        // (about -52 dBm at 3 feet for an ESP32 at full power, falling off a little faster than open air)
+        let recent = phoneSamples.map(\.rssi).sorted()
+        var rssi: Double? = recent.isEmpty ? nil : Double(recent[recent.count / 2])
+        if rssi == nil, let r = devRSSI, let s = devSeen, now.timeIntervalSince(s) < 8 { rssi = Double(r) }
+        finder.feet = rssi.map { 3.28 * pow(10, (-52 - $0) / 22) }
+        finder.live = rssi != nil
+        // direction: needs readings from at least a third of the circle, and a clear winner
+        let fresh = slices.enumerated().compactMap { i, v in v.flatMap { now.timeIntervalSince($0.t) < 25 ? (i, $0.rssi) : nil } }
+        if fresh.count >= 8, let best = fresh.max(by: { $0.1 < $1.1 }) {
+            let mean = fresh.map(\.1).reduce(0, +) / Double(fresh.count)
+            finder.bearing = best.1 - mean >= 4 ? Double(best.0) * 15 : nil
+        } else {
+            finder.bearing = nil
+        }
     }
 
     /// Turn a second OUI into the test friend's: claim it, then hand it to the friend's token.
@@ -290,6 +359,7 @@ final class OUILink: NSObject {
         if let f = devFriend, f.tokenHex == id {
             devRSSI = devRSSI.map { ($0 * 2 + rssi) / 3 } ?? rssi
             devSeen = now
+            if finding { refreshFinder() }
             onDevSignal?()
             return
         }
@@ -317,7 +387,7 @@ extension OUILink: CBCentralManagerDelegate {
         case .poweredOn:
             if case .unavailable = phase { phase = isPaired ? .paired : .idle }
             if isPaired { reconnect() }
-            if wantSearch { scan() }
+            if wantSearch { scan() } else if finding { scanForFinder() }
         case .poweredOff:
             connected = false
             phase = .unavailable("Turn on Bluetooth to find your OUI")
@@ -340,6 +410,10 @@ extension OUILink: CBCentralManagerDelegate {
     func centralManager(_ c: CBCentralManager, didDiscover p: CBPeripheral, advertisementData: [String: Any], rssi RSSI: NSNumber) {
         let rssi = RSSI.intValue
         guard rssi < 0 else { return } // 127 means unknown
+        if finding, let f = devFriend, let m = advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data,
+           m.count >= 13, m.subdata(in: m.startIndex + 5 ..< m.startIndex + 13) == f.token {
+            phoneHeard(rssi)
+        }
         discovered[p.identifier] = p
         let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? p.name ?? "OUI"
         if let i = found.firstIndex(where: { $0.id == p.identifier }) {
@@ -457,6 +531,14 @@ extension OUILink: CBPeripheralDelegate {
             break
         }
     }
+}
+
+extension OUILink: CLLocationManagerDelegate {
+    func locationManager(_ m: CLLocationManager, didUpdateHeading h: CLHeading) {
+        guard h.headingAccuracy >= 0 else { return }
+        finder.heading = h.magneticHeading
+    }
+    func locationManagerShouldDisplayHeadingCalibration(_ m: CLLocationManager) -> Bool { true }
 }
 
 /// Every meaningful cue the phone plays, the OUI plays too. Slider ticks stay on the phone.

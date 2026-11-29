@@ -21,10 +21,10 @@ struct ProfileHero: View {
             VStack(spacing: 12) {
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
                     Text(soul.name.isEmpty ? "You" : soul.name)
-                        .font(.system(size: 32, weight: .bold)).tracking(-0.7)
+                        .font(.display(32)).tracking(-0.3)
                     if let age = b.age {
                         Button { editing = .age } label: {
-                            Text(", \(age)").font(.system(size: 32, weight: .regular)).tracking(-0.7)
+                            Text(", \(age)").font(.app(32, .regular)).tracking(-0.7)
                                 .foregroundStyle(OrbPalette.ink.opacity(0.55))
                         }
                         .buttonStyle(.plain)
@@ -62,8 +62,8 @@ struct ProfileHero: View {
             HStack(spacing: 0) {
                 ForEach(Array(stats.enumerated()), id: \.offset) { i, s in
                     VStack(spacing: 1) {
-                        Text("\(s.0)").font(.system(size: 18, weight: .semibold)).monospacedDigit()
-                        Text(s.1).font(.system(size: 12.5)).foregroundStyle(OrbPalette.muted)
+                        Text("\(s.0)").font(.app(18, .semibold)).monospacedDigit()
+                        Text(s.1).font(.app(12.5)).foregroundStyle(OrbPalette.muted)
                     }
                     .frame(maxWidth: .infinity)
                     if i < stats.count - 1 { Rectangle().fill(OrbPalette.hair).frame(width: 1, height: 26) }
@@ -91,7 +91,7 @@ struct ProfileHero: View {
                 Text("in").foregroundStyle(OrbPalette.muted)
                 slot(Basics.clean(b.place), "where") { editing = .place }
             }
-            .font(.system(size: 17))
+            .font(.app(17))
             .transition(.opacity)
         case nil:
             EmptyView()
@@ -104,7 +104,7 @@ struct ProfileHero: View {
             HStack(spacing: 8) { slot(a, pa, action: action); at; slot(c, pc, action: action) }
             VStack(spacing: 4) { slot(a, pa, action: action); HStack(spacing: 8) { at; slot(c, pc, action: action) } }
         }
-        .font(.system(size: 17))
+        .font(.app(17))
         .multilineTextAlignment(.center)
         .transition(.opacity)
     }
@@ -112,7 +112,7 @@ struct ProfileHero: View {
     @ViewBuilder private func slot(_ v: String?, _ placeholder: String, action: @escaping () -> Void) -> some View {
         if let v {
             Button(action: action) {
-                Text(v).font(.system(size: 17, weight: .semibold)).foregroundStyle(OrbPalette.ink).padding(.vertical, 6)
+                Text(v).font(.app(17, .semibold)).foregroundStyle(OrbPalette.ink).padding(.vertical, 6)
             }
             .buttonStyle(.plain)
         } else {
@@ -165,18 +165,18 @@ struct FactRow: View {
         Button(action: action) {
             HStack(spacing: 14) {
                 Image(systemName: symbol)
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.app(15, .medium))
                     .foregroundStyle(OrbPalette.ink.opacity(0.75))
                     .frame(width: 24)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(label).font(.system(size: 12.5, weight: .medium)).foregroundStyle(OrbPalette.muted)
+                    Text(label).font(.app(12.5, .medium)).foregroundStyle(OrbPalette.muted)
                     if let value {
-                        Text(value).font(.system(size: 16, weight: .semibold)).foregroundStyle(OrbPalette.ink)
+                        Text(value).font(.app(16, .semibold)).foregroundStyle(OrbPalette.ink)
                             .lineLimit(2).multilineTextAlignment(.leading)
-                        if let detail { Text(detail).font(.system(size: 13)).foregroundStyle(OrbPalette.muted) }
+                        if let detail { Text(detail).font(.app(13)).foregroundStyle(OrbPalette.muted) }
                     } else {
                         HStack(spacing: 6) {
-                            Text(placeholder).font(.system(size: 16, weight: .medium))
+                            Text(placeholder).font(.app(16, .medium))
                             Image(systemName: "plus.circle.fill").font(.system(size: 14))
                         }
                         .foregroundStyle(Element.tide.color)
@@ -207,7 +207,7 @@ struct StatusToggle: View {
                 } label: {
                     HStack(spacing: 5) {
                         Image(systemName: s.symbol).font(.system(size: 11, weight: .semibold))
-                        if on { Text(s.title).font(.system(size: 13.5, weight: .semibold)).fixedSize() }
+                        if on { Text(s.title).font(.app(13.5, .semibold)).fixedSize() }
                     }
                     .foregroundStyle(on ? OrbPalette.paper : OrbPalette.ink.opacity(0.6))
                     .padding(.horizontal, on ? 14 : 12).frame(height: 34)
@@ -246,12 +246,12 @@ struct FactEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text(question).font(.system(size: 26, weight: .bold)).tracking(-0.5)
+            Text(question).font(.display(26)).tracking(-0.3)
                 .padding(.top, 28)
             fields
             Spacer(minLength: 0)
             Button { dismiss() } label: {
-                Text("Done").font(.system(size: 16, weight: .semibold)).foregroundStyle(OrbPalette.paper)
+                Text("Done").font(.app(16, .semibold)).foregroundStyle(OrbPalette.paper)
                     .frame(maxWidth: .infinity).padding(.vertical, 15)
                     .background(OrbPalette.ink, in: Capsule())
             }
@@ -298,7 +298,7 @@ struct FactEditor: View {
             field("School or university", text(\.school), 1)
             Toggle(isOn: Binding(get: { b.isStudying },
                                  set: { on in update { $0.status = on ? .studying : ($0.status == .studying ? nil : $0.status) } })) {
-                Text("I'm studying here now").font(.system(size: 16, weight: .medium))
+                Text("I'm studying here now").font(.app(16, .medium))
             }
             .padding(.top, 2)
             ScrollView(.horizontal, showsIndicators: false) {
@@ -316,7 +316,7 @@ struct FactEditor: View {
 
     private func field(_ prompt: String, _ t: Binding<String>, _ i: Int) -> some View {
         TextField("", text: t, prompt: Text(prompt).foregroundStyle(OrbPalette.muted.opacity(0.7)))
-            .font(.system(size: 18, weight: .medium))
+            .font(.app(18, .medium))
             .textInputAutocapitalization(.words)
             .submitLabel(.next)
             .focused($focus, equals: i)
@@ -333,7 +333,7 @@ struct FactEditor: View {
 
     private func pill(_ t: String, on: Bool, _ action: @escaping () -> Void) -> some View {
         Button { Resonator.shared.play(.tick); action() } label: {
-            Text(t).font(.system(size: 14.5, weight: .medium))
+            Text(t).font(.app(14.5, .medium))
                 .foregroundStyle(on ? OrbPalette.paper : OrbPalette.ink)
                 .padding(.horizontal, 14).padding(.vertical, 9)
                 .background(on ? OrbPalette.ink : Color.white.opacity(0.65), in: Capsule())
@@ -359,7 +359,7 @@ struct AgeDial: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Text("\(age)").font(.system(size: 64, weight: .semibold)).monospacedDigit().tracking(-2)
+            Text("\(age)").font(.app(64, .semibold)).monospacedDigit().tracking(-2)
                 .contentTransition(.numericText(value: Double(age)))
                 .frame(maxWidth: .infinity)
             GeometryReader { g in
@@ -416,7 +416,7 @@ struct CardFacts: View {
                 ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Image(systemName: r.0).font(.system(size: 13, weight: .medium)).frame(width: 18).opacity(0.7)
-                        Text(r.1).font(.system(size: 15, weight: .medium)).fixedSize(horizontal: false, vertical: true)
+                        Text(r.1).font(.app(15, .medium)).fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }

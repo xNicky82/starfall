@@ -18,11 +18,11 @@ struct OrbitRoot: View {
             .onAppear {
                 if store.me == nil { store.me = Soul(name: "") }
                 let o = orbit ?? Orbit(store: store)
-                o.attuning = !store.attuned
                 o.reduceMotion = reduceMotion
                 o.setScreen(size: g.size, insets: OrbitRoot.insets(g), scale: displayScale)
                 o.start()
                 orbit = o
+                if !store.attuned && o.story == nil { o.startStory() }
                 // Screenshot hook: `-openCard self|friend`.
                 switch UserDefaults.standard.string(forKey: "openCard") {
                 case "self": o.open(.person(o.me.id))
@@ -57,8 +57,8 @@ struct OrbitStage: View {
             ProfilePhoto(orbit: orbit)
 
             Group {
-                if orbit.attuning {
-                    AttuneLayer(orbit: orbit)
+                if orbit.attuning, let st = orbit.story {
+                    StoryLayer(orbit: orbit, story: st)
                 } else {
                     switch orbit.tab {
                     case .home: HomeGlows(orbit: orbit)
@@ -75,7 +75,7 @@ struct OrbitStage: View {
 
             if let t = orbit.toast {
                 Text(t)
-                    .font(.system(size: 14, weight: .medium))
+                    .font(.app(14, .medium))
                     .foregroundStyle(OrbPalette.ink)
                     .padding(.horizontal, 16).padding(.vertical, 11)
                     .glassCapsule()
@@ -115,12 +115,13 @@ struct OrbField: View {
                 .float(Float(orbit.displayScale)),
                 .float(Float(orbit.time)),
                 .float(Float(u.n)),
+                .float(Float(u.nc)),
                 .floatArray(u.orbs),
                 .floatArray(u.offs),
                 .floatArray(u.depth),
                 .float(Float(u.nb)),
                 .floatArray(u.beads),
-                .floatArray(OrbPalette.flat)))
+                .floatArray(u.pal)))
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
@@ -140,6 +141,11 @@ final class DragTrack {
     private var active = false
 
     func changed(_ v: DragGesture.Value, _ orbit: Orbit) {
+        if let st = orbit.story {
+            if !active { active = true; st.down(v.startLocation) }
+            st.move(v.location)
+            return
+        }
         if !active {
             active = true; moved = false; start = Date()
             let w = orbit.toWorld(v.startLocation)
@@ -152,6 +158,7 @@ final class DragTrack {
         }
     }
     func ended(_ v: DragGesture.Value, _ orbit: Orbit) {
+        if let st = orbit.story { active = false; st.up(v.location); return }
         orb?.grab = nil
         defer { active = false; orb = nil }
         guard !moved, Date().timeIntervalSince(start) < 0.5 else { return }
@@ -165,7 +172,7 @@ struct OrbLabels: View {
 
     var body: some View {
         let _ = orbit.frame
-        let show = !orbit.attuning && (orbit.tab == .home || orbit.tab == .friends)
+        let show = !orbit.attuning && orbit.story == nil && (orbit.tab == .home || orbit.tab == .friends)
         let compact = orbit.zoom < 0.8
         let sc = CGFloat(0.62 + 0.38 * min(1, orbit.zoom))
         ZStack(alignment: .topLeading) {
@@ -195,10 +202,10 @@ struct OrbPill: View {
         let fg = selected ? OrbPalette.ink : OrbPalette.paper
         let bg = selected ? OrbPalette.paper : OrbPalette.ink
         HStack(spacing: 7) {
-            Text(name).font(.system(size: 14, weight: .semibold))
+            Text(name).font(.display(14))
             if let pct {
                 Text("\(pct)%")
-                    .font(.system(size: 12, weight: .semibold)).monospacedDigit()
+                    .font(.app(12, .semibold)).monospacedDigit()
                     .padding(.horizontal, 7).padding(.vertical, 4)
                     .foregroundStyle(bg)
                     .background(fg, in: Capsule())
@@ -222,8 +229,7 @@ struct OrbitHeader<Trailing: View>: View {
     var body: some View {
         HStack(alignment: .bottom, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 32, weight: .bold)).tracking(-0.6)
-                Text(subtitle).font(.system(size: 15)).foregroundStyle(OrbPalette.muted)
+                Text(title).font(.display(32)).tracking(-0.3)
             }
             Spacer(minLength: 0)
             trailing()

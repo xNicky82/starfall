@@ -1,0 +1,51 @@
+name: Shots
+
+# Runs the app in the simulator and prints small screenshots of each onboarding scene into the log
+# (base64 JPEG between SHOT markers), so changes can be checked without a Mac.
+on:
+  workflow_dispatch:
+
+jobs:
+  shots:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build for the simulator
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone 1')))")
+          echo "UDID=$UDID" >> $GITHUB_ENV
+          xcodebuild build -project Starfall.xcodeproj -scheme Starfall -destination "id=$UDID" -derivedDataPath dd CODE_SIGNING_ALLOWED=NO -quiet
+      - name: Screenshots
+        run: |
+          xcrun simctl boot $UDID || true
+          xcrun simctl bootstatus $UDID -b
+          APP=dd/Build/Products/Debug-iphonesimulator/Starfall.app
+          mkdir -p shots
+          shot() { # name, wait, args...
+            n=$1; w=$2; shift 2
+            xcrun simctl uninstall $UDID com.xnicky82.starfall || true
+            xcrun simctl install $UDID $APP
+            xcrun simctl launch $UDID com.xnicky82.starfall "$@"
+            sleep $w
+            xcrun simctl io $UDID screenshot shots/$n.png
+            sips -Z 640 -s format jpeg -s formatOptions 55 shots/$n.png --out shots/$n.jpg >/dev/null
+            echo "SHOT-BEGIN $n"; base64 -i shots/$n.jpg | tr -d '\n'; echo; echo "SHOT-END $n"
+          }
+          shot 0a-orb 4
+          shot 0b-unique 8.5
+          shot 1-name 4 -storyStage 1
+          shot 2a-age 5 -storyStage 2
+          shot 2b-age-prompt 15 -storyStage 2
+          shot 3-sex 3 -storyStage 3
+          shot 4-status 4 -storyStage 4
+          shot 5a-grey 2.4 -storyStage 5
+          shot 5b-burst 4.6 -storyStage 5
+          shot 5c-yellow 9.5 -storyStage 5
+          shot 5d-star 20 -storyStage 5
+          shot 6-know 3 -storyStage 6
+          shot 7-contacts 4 -storyStage 7
+          shot 8-friends 4 -seedDemo 1 -orbitTab 0
+          shot 9-profile 4 -seedDemo 1 -orbitTab 3
+          shot 9b-inbox 4 -seedDemo 1 -orbitTab 2

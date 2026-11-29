@@ -26,7 +26,7 @@ final class Orb {
     /// When set, every energy band slides out in this direction (Profile).
     var forceBand: SIMD2<Double>?
     /// 0…1 weight per energy, indexed like `Element.allCases`.
-    let prof: [Double]
+    var prof: [Double]
     /// 0…1 how much light the soul spends on interests: how strongly its colours take hold.
     let hold: Double
     /// 0…1 how far each energy band is slid out.
@@ -34,6 +34,36 @@ final class Orb {
     /// Direction each energy band points.
     var bd: [SIMD2<Double>]
     var svx = 0.0, svy = 0.0
+
+    // MARK: Choreography (rings, onboarding)
+    /// Hold a place on a slowly turning ring around the centre.
+    var orbit: (a: Double, R: Double, dir: Double)?
+    /// A soft spring toward a point.
+    var home: (x: Double, y: Double, k: Double)?
+    /// Downward pull, world units per second².
+    var grav = 0.0
+    /// Thrown: flies fast and ignores neighbours' attraction until it lands.
+    var fly = false
+    /// Skips all pair forces (its position is fully choreographed).
+    var free = false
+    /// Keeps personal space but no attraction or rest distance.
+    var nospring = false
+    /// Grab stiffness (default 16).
+    var grabK = 16.0
+    /// Colour layers drawn by hand: per energy (dirX, dirY, width scale, length in radii).
+    var manual: [SIMD4<Double>]?
+    /// Per energy 0…1: shared colours that lean toward the anchor (Friends).
+    var toward: [Double]?
+    /// A stand-in orb (onboarding letters, the ball pit): cheap likeness, never shimmers.
+    var cheap = false
+    // onboarding tags
+    var letter: Character?
+    var letterIndex = 0
+    var inRow = false
+    var choice: String?
+    var bankOrb = false
+    var flyT = 0.0
+    var jit = 0.0, jr = 0.0, ang = 0.0
 
     init(soul: Soul, r: Double, anchor: Bool, at p: SIMD2<Double>) {
         id = soul.id
@@ -83,7 +113,7 @@ struct OrbBead {
 final class OrbEngine {
     typealias Likeness = (Soul, Soul) -> (sim: Double, shared: [Double])
 
-    private let like: Likeness
+    var like: Likeness
     private(set) var orbs: [Orb] = []
     private(set) var pairs: [OrbPair] = []
     var t = 0.0
@@ -109,6 +139,20 @@ final class OrbEngine {
         return o
     }
 
+    /// A plain black stand-in orb (letters, the ball pit, choices). No colour, cheap to add in bulk.
+    @discardableResult
+    func addStandIn(r: Double, at: SIMD2<Double>) -> Orb {
+        let o = Orb(soul: Soul(name: ""), r: r, anchor: false, at: at)
+        o.cheap = true
+        o.prof = [Double](repeating: 0, count: 5)
+        let zeros = [Double](repeating: 0, count: 5)
+        for (j, other) in orbs.enumerated() {
+            pairs.append(OrbPair(a: other, b: o, sim: 0.84, shared: zeros, e: 0, seed: Double(j % 10)))
+        }
+        orbs.append(o)
+        return o
+    }
+
     /// Swap the soul behind an orb (after editing your light) without a jump.
     func replace(_ id: UUID, with soul: Soul) {
         guard let i = orbs.firstIndex(where: { $0.id == id }) else { return }
@@ -131,7 +175,7 @@ final class OrbEngine {
         for i in orbs.indices {
             for j in orbs.indices where j > i {
                 let a = orbs[i], b = orbs[j]
-                let l = like(a.soul, b.soul)
+                let l = (a.cheap || b.cheap) ? (sim: 0.84, shared: [Double](repeating: 0, count: 5)) : like(a.soul, b.soul)
                 let seed = (Double(i) * 7.13 + Double(j) * 3.71).truncatingRemainder(dividingBy: 10)
                 pairs.append(OrbPair(a: a, b: b, sim: l.sim, shared: l.shared,
                                      e: old[a.id.uuidString + b.id.uuidString] ?? 0, seed: seed))
@@ -163,6 +207,7 @@ final class OrbEngine {
     /// Colour reveal: a band slides out when the orb moves fast, or when a neighbour that shares
     /// that energy comes close. It points toward those neighbours, or trails behind the motion.
     private func bands(_ dt: Double) {
+        let me = orbs.first { $0.anchor }
         for o in orbs {
             let kv = 1 - exp(-dt * 5)
             o.svx += (o.vx - o.svx) * kv
@@ -183,6 +228,11 @@ final class OrbEngine {
                 var tx = ax, ty = ay
                 if sp > 1e-4 && motion > 0 { tx -= (o.svx / sp) * motion * 0.9; ty -= (o.svy / sp) * motion * 0.9 }
                 if let f = o.forceBand, o.has(c) { target = 1; tx = f.x; ty = f.y }
+                // Friends: what you share leans toward you
+                if let tw = o.toward, tw[c] > 0, o.has(c), let me, o.alive {
+                    let dx = me.x - o.x, dy = me.y - o.y, d = max(1e-6, hypot(dx, dy))
+                    target = max(target, tw[c]); tx = dx / d * 2; ty = dy / d * 2
+                }
                 let rate = target > o.rev[c] ? 2.4 : 0.9
                 o.rev[c] += (target - o.rev[c]) * (1 - exp(-dt * rate))
                 let tl = hypot(tx, ty)
@@ -211,7 +261,14 @@ final class OrbEngine {
                 o.fy += (p.y - o.y) * 26 * o.m
                 continue
             }
-            let kc = o.anchor ? 1.6 : gather
+            if o.grav != 0 { o.fy += o.grav * o.m }
+            if let hm = o.home { o.fx += (hm.x - o.x) * hm.k * o.m; o.fy += (hm.y - o.y) * hm.k * o.m }
+            if let ob = o.orbit {
+                let a = ob.a + t * 0.018 * ob.dir
+                o.fx += (cx + cos(a) * ob.R - o.x) * 9 * o.m
+                o.fy += (cy + sin(a) * ob.R - o.y) * 9 * o.m
+            }
+            let kc = o.anchor ? 1.6 : (o.home != nil ? 0 : gather)
             o.fx += (cx - o.x) * kc * o.m
             o.fy += (cy - o.y) * kc * o.m
             o.fx += sin(t * 0.37 + o.seed) * wander * o.m
@@ -222,8 +279,8 @@ final class OrbEngine {
             if o.y < tp { o.fy += (tp - o.y) * 10 * o.m }
             if o.y > bt { o.fy -= (o.y - bt) * 10 * o.m }
             if let g = o.grab {
-                o.fx += (g.x - o.x) * 16 * o.m
-                o.fy += (g.y - o.y) * 16 * o.m
+                o.fx += (g.x - o.x) * o.grabK * o.m
+                o.fy += (g.y - o.y) * o.grabK * o.m
             }
         }
         for p in pairs {
@@ -239,10 +296,12 @@ final class OrbEngine {
                 if !p.touched && p.e > 0.35 { p.touched = true; onTouch?(p) }
                 if p.touched && p.e < 0.12 { p.touched = false }
             }
-            if a.pin != nil || b.pin != nil { continue } // pinned orbs sit where they are told
+            if a.pin != nil || b.pin != nil || a.free || b.free { continue } // pinned orbs sit where they are told
+            if (a.orbit != nil && b.anchor) || (b.orbit != nil && a.anchor) { continue } // the ring holds its distance from you
             let rest = sum * (1.9 - 0.82 * sim), range = sum * 3.4
             var f = 0.0
-            if d < range {
+            let springy = a.orbit == nil && b.orbit == nil && !a.fly && !b.fly && !a.nospring && !b.nospring
+            if d < range && springy {
                 let g = d - rest
                 f = max(-sum, min(sum, g)) * (g > 0 ? 0.3 + 1.1 * sim : 1.6)
             }
@@ -261,7 +320,7 @@ final class OrbEngine {
             let drag = exp(-h * (o.pin != nil ? 9 : o.grab != nil ? 7 : 3.4))
             o.vx = (o.vx + (o.fx / o.m) * h) * drag
             o.vy = (o.vy + (o.fy / o.m) * h) * drag
-            let sp = hypot(o.vx, o.vy), mx = (o.grab != nil || o.pin != nil) ? 3.0 : 0.55
+            let sp = hypot(o.vx, o.vy), mx = (o.grab != nil || o.pin != nil || o.fly) ? 3.0 : 0.55
             if sp > mx { o.vx *= mx / sp; o.vy *= mx / sp }
             o.x += o.vx * h
             o.y += o.vy * h
@@ -271,7 +330,7 @@ final class OrbEngine {
     /// Diamond-ring shimmer where similar rims cross, or a glint where they nearly touch.
     func beads(palette: [SIMD3<Float>]) -> [OrbBead] {
         var out: [OrbBead] = []
-        for p in pairs where p.e >= 0.03 && p.a.pin == nil && p.b.pin == nil {
+        for p in pairs where p.e >= 0.03 && p.a.pin == nil && p.b.pin == nil && !p.a.cheap && !p.b.cheap {
             let a = p.a, b = p.b, ri = a.r, rj = b.r
             let dx = b.x - a.x, dy = b.y - a.y
             let d = max(1e-4, hypot(dx, dy)), ux = dx / d, uy = dy / d, sum = ri + rj

@@ -30,7 +30,7 @@ struct OrbitTabBar: View {
                     Button { orbit.select(t) } label: {
                         VStack(spacing: 3) {
                             Image(systemName: t.symbol)
-                                .font(.system(size: 21, weight: .regular))
+                                .font(.app(21, .regular))
                                 .frame(height: 28)
                                 .opacity(on ? 0 : 1) // the orb becomes this icon
                             Text(t.title).font(.system(size: 10.5, weight: on ? .semibold : .medium))

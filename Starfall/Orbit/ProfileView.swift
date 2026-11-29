@@ -12,10 +12,10 @@ struct ProfileLayer: View {
         if let me = store.me {
             let soul = Binding<Soul>(get: { store.me ?? me }, set: { store.me = $0 })
             VStack(spacing: 0) {
-                OrbitHeader(orbit: orbit, title: "Profile", subtitle: "How you show up to others") {
+                OrbitHeader(orbit: orbit, title: "Profile", subtitle: "") {
                     Button { orbit.showDetails = true } label: {
                         Text(store.photo == nil ? "Add photo" : "Photo")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.app(15, .semibold))
                             .foregroundStyle(OrbPalette.ink)
                             .padding(.horizontal, 16).padding(.vertical, 10)
                             .glassCapsule()
@@ -25,12 +25,9 @@ struct ProfileLayer: View {
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 28) {
                         ProfileHero(soul: soul, stats: [(orbit.friends.count, "friends"),
-                                                        (me.interests.count, "interests"),
-                                                        (Int(me.remaining.rounded()), "light left")])
-                        natureSection(soul)
-                        coloursSection(me)
+                                                        (me.interests.count, "interests")])
+                        axesSection(soul)
                         interestsSection(me, soul)
-                        valuesSection(me, soul)
                     }
                     .foregroundStyle(OrbPalette.ink)
                     .padding(.horizontal, 20)
@@ -48,6 +45,42 @@ struct ProfileLayer: View {
     }
 
     // MARK: Sections
+
+    /// The five sides of you, one bar per colour. Never below the floor: nobody has none of any.
+    private func axesSection(_ soul: Binding<Soul>) -> some View {
+        section("Your colours", "") {
+            VStack(spacing: 16) {
+                ForEach(Catalog.axes) { ax in
+                    let v = soul.wrappedValue.axes?[ax.element.rawValue] ?? (soul.wrappedValue.nature[ax.element] ?? 0.2) * 2.5
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) {
+                            Circle().fill(ax.element.color).frame(width: 9, height: 9)
+                            Text(ax.name).font(.app(15, .medium))
+                        }
+                        GeometryReader { g in
+                            let w = g.size.width
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(OrbPalette.ink.opacity(0.07))
+                                Capsule().fill(ax.element.color).frame(width: w * CGFloat(min(1, max(Catalog.axisMin, v))))
+                            }
+                            .frame(height: 10)
+                            .frame(maxHeight: .infinity)
+                            .horizontalDrag { p in
+                                let nv = (min(1, max(Catalog.axisMin, Double(p.x / max(1, w)))) * 20).rounded() / 20
+                                guard abs(nv - v) > 0.001 else { return }
+                                Resonator.shared.tick()
+                                var ax2 = soul.wrappedValue.axes ?? Dictionary(uniqueKeysWithValues: Catalog.axes.map { a in
+                                    (a.element.rawValue, min(1, max(Catalog.axisMin, (soul.wrappedValue.nature[a.element] ?? 0.2) * 2.5))) })
+                                ax2[ax.element.rawValue] = nv
+                                soul.wrappedValue.axes = ax2
+                            }
+                        }
+                        .frame(height: 30)
+                    }
+                }
+            }
+        }
+    }
 
     private func natureSection(_ soul: Binding<Soul>) -> some View {
         section("Your nature", "Where you sit on each spectrum sets which colours you are.") {
@@ -67,7 +100,7 @@ struct ProfileLayer: View {
                 ForEach(Array(els.enumerated()), id: \.offset) { _, item in
                     let e = item.0, w = item.1
                     HStack(spacing: 12) {
-                        Text(e.name).font(.system(size: 14, weight: .medium)).frame(width: 64, alignment: .leading)
+                        Text(e.name).font(.app(14, .medium)).frame(width: 64, alignment: .leading)
                         GeometryReader { g in
                             ZStack(alignment: .leading) {
                                 Capsule().fill(OrbPalette.ink.opacity(0.07))
@@ -75,7 +108,7 @@ struct ProfileLayer: View {
                             }
                         }
                         .frame(height: 6)
-                        Text("\(Int((w * 100).rounded()))%").font(.system(size: 13)).monospacedDigit()
+                        Text("\(Int((w * 100).rounded()))%").font(.app(13)).monospacedDigit()
                             .foregroundStyle(OrbPalette.muted).frame(width: 36, alignment: .trailing)
                     }
                 }
@@ -96,7 +129,7 @@ struct ProfileLayer: View {
                 }
                 Button { adding = true } label: {
                     Label("Add interests", systemImage: "plus")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.app(15, .semibold))
                         .frame(maxWidth: .infinity).padding(.vertical, 13)
                         .background(Color.white.opacity(0.55), in: Capsule())
                 }
@@ -119,8 +152,7 @@ struct ProfileLayer: View {
     private func section<C: View>(_ title: String, _ note: String, @ViewBuilder _ content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 20, weight: .bold)).tracking(-0.3)
-                Text(note).font(.system(size: 14)).foregroundStyle(OrbPalette.muted).fixedSize(horizontal: false, vertical: true)
+                Text(title).font(.display(20)).tracking(-0.2)
             }
             content()
         }
@@ -141,7 +173,7 @@ struct NatureSlider: View {
                 Text(polarity.left).font(.system(size: 15, weight: value < -0.12 ? .semibold : .regular))
                     .foregroundStyle(value < -0.12 ? OrbPalette.ink : OrbPalette.muted)
                 Spacer()
-                Text(reading).font(.system(size: 12, weight: .medium)).foregroundStyle(OrbPalette.muted)
+                Text(reading).font(.app(12, .medium)).foregroundStyle(OrbPalette.muted)
                 Spacer()
                 Text(polarity.right).font(.system(size: 15, weight: value > 0.12 ? .semibold : .regular))
                     .foregroundStyle(value > 0.12 ? OrbPalette.ink : OrbPalette.muted)
@@ -216,13 +248,13 @@ struct InterestCard: View {
             HStack(spacing: 10) {
                 Circle().fill(facet.element.color).frame(width: 10, height: 10)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(facet.name).font(.system(size: 16, weight: .semibold))
+                    Text(facet.name).font(.app(16, .semibold))
                     Text(subtitle(picked: picked, eng: eng, ascended: ascended))
-                        .font(.system(size: 13)).foregroundStyle(OrbPalette.muted).lineLimit(1)
+                        .font(.app(13)).foregroundStyle(OrbPalette.muted).lineLimit(1)
                 }
                 Spacer(minLength: 4)
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.app(13, .semibold))
                     .foregroundStyle(OrbPalette.muted)
                     .rotationEffect(.degrees(open ? 180 : 0))
             }
@@ -241,7 +273,7 @@ struct InterestCard: View {
                                 let on = eng.mode == m
                                 Button { soul.setEngagement(id, on && !eng.assumed ? nil : m) } label: {
                                     Text(Catalog.engagementWord(id, m) ?? m.rawValue.capitalized)
-                                        .font(.system(size: 13.5, weight: .semibold))
+                                        .font(.app(13.5, .semibold))
                                         .foregroundStyle(on ? OrbPalette.paper : OrbPalette.ink)
                                         .padding(.horizontal, 12).padding(.vertical, 8)
                                         .background(on ? OrbPalette.ink.opacity(eng.assumed ? 0.45 : 1) : Color.white.opacity(0.6), in: Capsule())
@@ -251,7 +283,7 @@ struct InterestCard: View {
                         }
                         if eng.assumed {
                             Text("Assumed from where you sit on Observe to Partake. Tap one to say for sure.")
-                                .font(.system(size: 12.5)).foregroundStyle(OrbPalette.muted).fixedSize(horizontal: false, vertical: true)
+                                .font(.app(12.5)).foregroundStyle(OrbPalette.muted).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
@@ -260,7 +292,7 @@ struct InterestCard: View {
                         ForEach(options, id: \.self) { n in
                             let on = picked.contains(n)
                             Button { soul.toggleSpecific(id, n) } label: {
-                                Text(n).font(.system(size: 13.5, weight: .medium))
+                                Text(n).font(.app(13.5, .medium))
                                     .foregroundStyle(on ? OrbPalette.paper : OrbPalette.ink)
                                     .padding(.horizontal, 12).padding(.vertical, 8)
                                     .background(on ? facet.element.color : Color.white.opacity(0.6), in: Capsule())
@@ -278,7 +310,7 @@ struct InterestCard: View {
                     Spacer()
                     Button("Remove", role: .destructive) { soul.toggleInterest(id) }
                 }
-                .font(.system(size: 14, weight: .semibold))
+                .font(.app(14, .semibold))
             }
         }
         .padding(14)
@@ -341,8 +373,8 @@ struct ValueBar: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Circle().fill(facet.element.color).frame(width: 8, height: 8)
-                Text(facet.name).font(.system(size: 15, weight: .medium))
-                Text(facet.line).font(.system(size: 13)).foregroundStyle(OrbPalette.muted).lineLimit(1)
+                Text(facet.name).font(.app(15, .medium))
+                Text(facet.line).font(.app(13)).foregroundStyle(OrbPalette.muted).lineLimit(1)
                 Spacer()
             }
             LightBar(value: direct, ceiling: Soul.valueCeiling, limit: limit, color: facet.element.color, under: under, onChange: onChange)
@@ -383,7 +415,7 @@ struct AddInterestsSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Text("\(Int(soul.remaining.rounded())) light left").font(.system(size: 13)).foregroundStyle(OrbPalette.muted)
+                    Text("\(Int(soul.remaining.rounded())) light left").font(.app(13)).foregroundStyle(OrbPalette.muted)
                 }
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }

@@ -55,8 +55,8 @@ struct GlowSpot: View {
                 .blur(radius: 14)
                 .scaleEffect(breathe)
             VStack(spacing: 2) {
-                Text(name).font(.system(size: 13, weight: .semibold))
-                Text(distance).font(.system(size: 11.5, weight: .medium)).foregroundStyle(OrbPalette.ink.opacity(0.6))
+                Text(name).font(.display(13))
+                Text(distance).font(.app(11.5, .medium)).foregroundStyle(OrbPalette.ink.opacity(0.6))
             }
             .foregroundStyle(OrbPalette.ink)
             .offset(x: side * 38)
@@ -72,19 +72,7 @@ struct FriendsLayer: View {
     let orbit: Orbit
 
     var body: some View {
-        OrbitHeader(orbit: orbit, title: "Friends",
-                    subtitle: "\(orbit.friends.count) friends, and who would click") {
-            Button {
-                if orbit.sheet == .read { orbit.closeSheet() } else { orbit.open(.read) }
-            } label: {
-                Text("Read")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(OrbPalette.ink)
-                    .padding(.horizontal, 16).padding(.vertical, 10)
-                    .glassCapsule()
-            }
-            .buttonStyle(.plain)
-        }
+        OrbitHeader(orbit: orbit, title: "Friends", subtitle: "") { EmptyView() }
     }
 }
 
@@ -112,9 +100,8 @@ struct InboxLayer: View {
     let orbit: Orbit
 
     var body: some View {
-        let unread = orbit.threads.filter(\.unread).count
         VStack(alignment: .leading, spacing: 0) {
-            OrbitHeader(orbit: orbit, title: "Inbox", subtitle: unread > 0 ? "\(unread) unread" : "All caught up") {
+            OrbitHeader(orbit: orbit, title: "Inbox", subtitle: "") {
                 Color.clear.frame(width: 48, height: 48) // your orb tucks in here
             }
             Group {
@@ -141,7 +128,7 @@ struct InboxLayer: View {
                     HStack(spacing: 14) {
                         AvatarSlot(key: t.id.uuidString).frame(width: 66, height: 64)
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(t.title).font(.system(size: 16, weight: .semibold)).foregroundStyle(OrbPalette.ink)
+                            Text(t.title).font(.display(16)).foregroundStyle(OrbPalette.ink)
                             Text(preview(t))
                                 .font(.system(size: 14.5, weight: t.unread ? .medium : .regular))
                                 .foregroundStyle(t.unread ? OrbPalette.ink : OrbPalette.muted)
@@ -149,7 +136,7 @@ struct InboxLayer: View {
                         }
                         Spacer(minLength: 8)
                         VStack(alignment: .trailing, spacing: 8) {
-                            Text(t.time).font(.system(size: 13)).foregroundStyle(OrbPalette.muted).monospacedDigit()
+                            Text(t.time).font(.app(13)).foregroundStyle(OrbPalette.muted).monospacedDigit()
                             Circle().fill(t.unread ? Element.tide.color : .clear).frame(width: 9, height: 9)
                         }
                     }
@@ -181,7 +168,7 @@ struct ThreadPane: View {
             HStack(spacing: 10) {
                 Button { orbit.closeThread() } label: {
                     Image(systemName: "chevron.left")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.app(15, .semibold))
                         .frame(width: 36, height: 36)
                         .background(OrbPalette.ink.opacity(0.06), in: Circle())
                 }
@@ -189,8 +176,7 @@ struct ThreadPane: View {
                 .accessibilityLabel("Back to inbox")
                 AvatarSlot(key: "header").frame(width: 66, height: 56)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(thread.title).font(.system(size: 17, weight: .semibold))
-                    Text(subtitle).font(.system(size: 13)).foregroundStyle(OrbPalette.muted).lineLimit(1)
+                    Text(thread.title).font(.display(17))
                 }
                 Spacer(minLength: 0)
             }
@@ -216,7 +202,7 @@ struct ThreadPane: View {
 
             HStack(spacing: 8) {
                 TextField("Message", text: $draft)
-                    .font(.system(size: 16))
+                    .font(.app(16))
                     .focused($focused)
                     .submitLabel(.send)
                     .onSubmit(send)
@@ -224,7 +210,7 @@ struct ThreadPane: View {
                     .glassCapsule()
                 Button(action: send) {
                     Image(systemName: "arrow.up")
-                        .font(.system(size: 16, weight: .bold))
+                        .font(.app(16, .bold))
                         .foregroundStyle(OrbPalette.paper)
                         .frame(width: 44, height: 44)
                         .background(OrbPalette.ink, in: Circle())
@@ -257,10 +243,10 @@ struct ThreadPane: View {
             if mine { Spacer(minLength: 60) }
             VStack(alignment: .leading, spacing: 3) {
                 if showName, let id = m.from, let s = orbit.soul(id) {
-                    Text(s.name).font(.system(size: 12, weight: .medium)).foregroundStyle(OrbPalette.muted).padding(.leading, 12)
+                    Text(s.name).font(.app(12, .medium)).foregroundStyle(OrbPalette.muted).padding(.leading, 12)
                 }
                 Text(m.text)
-                    .font(.system(size: 15.5))
+                    .font(.app(15.5))
                     .foregroundStyle(mine ? OrbPalette.paper : OrbPalette.ink)
                     .padding(.horizontal, 14).padding(.vertical, 10)
                     .background(mine ? OrbPalette.ink : Color.white.opacity(0.72),

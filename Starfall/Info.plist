@@ -20,6 +20,16 @@
 	<string>1.0</string>
 	<key>CFBundleVersion</key>
 	<string>1</string>
+	<key>NSContactsUsageDescription</key>
+	<string>Starfall looks for friends who are already here. Your contacts never leave your phone.</string>
+	<key>UIAppFonts</key>
+	<array>
+		<string>AlbertSans-Regular.ttf</string>
+		<string>AlbertSans-Medium.ttf</string>
+		<string>AlbertSans-SemiBold.ttf</string>
+		<string>AlbertSans-Bold.ttf</string>
+		<string>NanumMyeongjo-Bold.ttf</string>
+	</array>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Starfall uses Bluetooth to find nearby Starfall resonators and souls.</string>
 	<key>UILaunchScreen</key>

@@ -27,6 +27,8 @@ targets:
         UIUserInterfaceStyle: Light
         UIRequiresFullScreen: true
         NSBluetoothAlwaysUsageDescription: Starfall uses Bluetooth to find nearby Starfall resonators and souls.
+        NSContactsUsageDescription: Starfall looks for friends who are already here. Your contacts never leave your phone.
+        UIAppFonts: [AlbertSans-Regular.ttf, AlbertSans-Medium.ttf, AlbertSans-SemiBold.ttf, AlbertSans-Bold.ttf, NanumMyeongjo-Bold.ttf]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.xnicky82.starfall

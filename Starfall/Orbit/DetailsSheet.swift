@@ -30,7 +30,7 @@ struct DetailsSheet: View {
                         .buttonStyle(.plain)
                         if store.photo != nil {
                             Button("Remove photo", role: .destructive) { store.removePhoto() }
-                                .font(.system(size: 14, weight: .medium))
+                                .font(.app(14, .medium))
                         }
                     }
                     .frame(maxWidth: .infinity)
@@ -102,7 +102,7 @@ struct DetailsSheet: View {
     }
 
     private func pill(_ t: String) -> some View {
-        Text(t).font(.system(size: 14, weight: .semibold)).foregroundStyle(OrbPalette.ink)
+        Text(t).font(.app(14, .semibold)).foregroundStyle(OrbPalette.ink)
             .padding(.horizontal, 14).padding(.vertical, 9)
             .background(Color.white.opacity(0.7), in: Capsule())
     }
@@ -138,10 +138,10 @@ struct PhotoCropView: View {
                 HStack {
                     Button("Cancel", action: onCancel)
                     Spacer()
-                    Text("Move and scale").font(.system(size: 16, weight: .semibold))
+                    Text("Move and scale").font(.app(16, .semibold))
                     Spacer()
                     Button("Done") { onDone(PhotoLab.crop(image, side: side, zoom: zoom, offset: offset)) }
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.app(16, .semibold))
                 }
                 .foregroundStyle(.white)
                 .padding(.horizontal, 20).padding(.top, 12)
@@ -177,7 +177,7 @@ struct PhotoCropView: View {
                     )
                 )
                 Spacer()
-                Text("Pinch to zoom, drag to frame your face.").font(.system(size: 14)).foregroundStyle(.white.opacity(0.6))
+                Text("Pinch to zoom, drag to frame your face.").font(.app(14)).foregroundStyle(.white.opacity(0.6))
                     .padding(.bottom, 30)
             }
             .frame(width: g.size.width, height: g.size.height)
@@ -214,9 +214,9 @@ struct PhotoEditView: View {
             HStack {
                 Button("Cancel", action: onCancel)
                 Spacer()
-                Text("Edit").font(.system(size: 16, weight: .semibold))
+                Text("Edit").font(.app(16, .semibold))
                 Spacer()
-                Button("Done") { onDone(edit) }.font(.system(size: 16, weight: .semibold))
+                Button("Done") { onDone(edit) }.font(.app(16, .semibold))
             }
             .padding(.horizontal, 20).padding(.top, 12)
 
@@ -253,7 +253,7 @@ struct PhotoEditView: View {
             }
             .padding(.horizontal, 24)
 
-            Button("Reset") { edit = PhotoEdit() }.font(.system(size: 14, weight: .semibold))
+            Button("Reset") { edit = PhotoEdit() }.font(.app(14, .semibold))
             Spacer(minLength: 0)
         }
         .foregroundStyle(OrbPalette.ink)
@@ -273,7 +273,7 @@ struct PhotoEditView: View {
 
     private func adjust(_ title: String, _ v: Binding<Double>, _ range: ClosedRange<Double>) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.system(size: 14, weight: .medium))
+            Text(title).font(.app(14, .medium))
             Slider(value: v, in: range)
         }
     }

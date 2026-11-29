@@ -1,0 +1,21 @@
+name: Build
+
+# Compiles the app on every push so a broken build never reaches main unnoticed.
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: brew install xcodegen
+      - name: Build
+        run: |
+          xcodegen generate
+          set -o pipefail
+          xcodebuild build -project Starfall.xcodeproj -scheme Starfall \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | grep -E "error:|warning: .*(Story|Orbit|OrbEngine)" || true
+          grep -q "BUILD SUCCEEDED" build.log

@@ -5,8 +5,8 @@ using namespace metal;
 // Orbit field. Everything is in points; `ds` is the display scale (pixels per point).
 // Ported from the web prototype's fragment shader.
 
-constant float KS = 1.35;      // kernel support in radii: orbs only goo right at contact
-constant float KT = 0.091917;  // (1 - 1/KS^2)^3 : boundary sits exactly at r
+constant float KS = 1.43;      // kernel support in radii: a little more goo between orbs than at contact
+constant float KT = 0.13348;   // (1 - 1/KS^2)^3 : boundary sits exactly at r
 
 static float kern(float2 p, float2 c, float r, thread float2 &g) {
     g = float2(0.0);
@@ -27,11 +27,12 @@ static float3 palColor(device const float *pal, int k) {
 }
 
 /// orbs:  n × [x, y, r, 0]
-/// offs:  n × 5 × [dx, dy, on]   offset of each energy layer behind each orb
+/// offs:  n × 5 × [dx, dy, width]   offset of each energy layer behind each orb (width 0 = off, 1 = the orb's own radius)
+/// ncf:   only the first nc orbs carry colour
 /// depth: 5 stacking ranks, 0 = closest to the black body
 /// beads: nb × [x, y, intensity, seed, tx, ty, r, g, b]
 /// pal:   5 × rgb
-[[ stitchable ]] half4 orbField(float2 position, half4 color, float ds, float time, float nf,
+[[ stitchable ]] half4 orbField(float2 position, half4 color, float ds, float time, float nf, float ncf,
                                device const float *orbs, int orbsCount,
                                device const float *offs, int offsCount,
                                device const float *depth, int depthCount,
@@ -39,6 +40,7 @@ static float3 palColor(device const float *pal, int k) {
                                device const float *beads, int beadsCount,
                                device const float *pal, int palCount) {
     int n = min(int(nf + 0.5), orbsCount / 4);
+    int nc = min(int(ncf + 0.5), n);
     int nb = min(int(nbf + 0.5), beadsCount / 9);
     float2 p = position;
     float aa = 0.9;
@@ -64,11 +66,11 @@ static float3 palColor(device const float *pal, int k) {
         float cov[5] = { 0.0, 0.0, 0.0, 0.0, 0.0 };
         for (int c = 0; c < 5; c++) {
             float Fc = 0.0; float2 Gc = float2(0.0);
-            for (int i = 0; i < n; i++) {
+            for (int i = 0; i < nc; i++) {
                 int o = (i * 5 + c) * 3;
                 if (o + 2 >= offsCount || offs[o + 2] < 0.5) continue;
                 float2 oc = float2(orbs[i * 4], orbs[i * 4 + 1]) + float2(offs[o], offs[o + 1]);
-                float orr = max(orbs[i * 4 + 2] - 1.4, 0.0);
+                float orr = max(orbs[i * 4 + 2] * offs[o + 2] - 1.4, 0.0);
                 Fc += kern(p, oc, orr, gt); Gc += gt;
             }
             if (Fc > 0.0) cov[c] = smoothstep(-0.8, 0.8, (Fc - KT) / max(length(Gc), 1e-5));

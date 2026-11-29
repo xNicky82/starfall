@@ -287,7 +287,7 @@ extension OUILink: CBPeripheralDelegate {
             print("[oui] services on \(p.name ?? "?"): \(p.services?.map(\.uuid.uuidString) ?? []) error: \(String(describing: error))")
             if pairing {
                 fail(error == nil
-                     ? "Your iPhone remembers this board from before. Turn Bluetooth off and on in Control Center, then try again."
+                     ? "Your OUI didn't answer properly. Unplug it, plug it back in and try again."
                      : "Lost the connection. Bring your OUI closer and try again.")
             }
             return

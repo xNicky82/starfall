@@ -11,24 +11,28 @@ struct ProfileLayer: View {
     var body: some View {
         if let me = store.me {
             let soul = Binding<Soul>(get: { store.me ?? me }, set: { store.me = $0 })
-            // the whole page scrolls (your orb with it); only the title and settings stay put
+            // A real page: your orb is part of the scroll content, so everything moves together.
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 28) {
-                    ProfileHero(soul: soul, stats: [(orbit.friends.count, "friends"),
-                                                    (me.interests.count, "interests")])
-                    axesSection(soul)
-                    interestsSection(me, soul)
+                VStack(spacing: 0) {
+                    ProfileOrb(orbit: orbit)
+                    VStack(alignment: .leading, spacing: 28) {
+                        ProfileHero(soul: soul, stats: [(orbit.friends.count, "friends"),
+                                                        (me.interests.count, "interests")])
+                        axesSection(soul)
+                        interestsSection(me, soul)
+                    }
+                    .foregroundStyle(OrbPalette.ink)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 26)
+                    .padding(.bottom, orbit.size.height - orbit.barTop + 24)
+                    .frame(maxWidth: 520)
                 }
-                .foregroundStyle(OrbPalette.ink)
-                .padding(.horizontal, 20)
-                .padding(.top, orbit.profilePanelTop)
-                .padding(.bottom, orbit.size.height - orbit.barTop + 24)
-                .frame(maxWidth: 520)
                 .frame(maxWidth: .infinity)
                 .background(GeometryReader { g in
                     Color.clear.preference(key: ProfileScrollKey.self, value: g.frame(in: .named("profileScroll")).minY)
                 })
             }
+            .ignoresSafeArea() // content starts at the very top of the screen, exactly where the field put your orb
             .coordinateSpace(name: "profileScroll")
             .onPreferenceChange(ProfileScrollKey.self) { y in orbit.setProfileScroll(-y) }
             .overlay(alignment: .top) {
@@ -438,7 +442,42 @@ struct AddInterestsSheet: View {
     }
 }
 
-// MARK: - Your photo, shown inside your orb on Profile
+// MARK: - Your orb on the Profile page (inside the scroll view, so it scrolls like everything else)
+
+struct ProfileOrb: View {
+    let orbit: Orbit
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        let _ = orbit.frame
+        let rPx = orbit.profileOrbRadius
+        let side = rPx * 4.6
+        let c = CGPoint(x: side / 2, y: side / 2)
+        let snap = orbit.youSnap(center: c)
+        VStack(spacing: 0) {
+            Color.clear.frame(height: orbit.orbTop)
+            ZStack {
+                OrbSnapView(orbs: snap.orbs, offs: snap.offs, depth: snap.depth)
+                    .frame(width: side, height: side)
+                if let img = store.photo {
+                    let d = CGFloat(snap.orbs[2]) * 2 * 0.9
+                    Image(uiImage: img).resizable().scaledToFill()
+                        .frame(width: d, height: d).clipShape(Circle())
+                }
+            }
+            .frame(width: rPx * 2, height: rPx * 2)
+            .opacity(orbit.profileSolo ? 1 : 0)
+            .contentShape(Circle())
+            .onTapGesture { orbit.pickPhoto = true; orbit.showDetails = true }
+            .accessibilityElement()
+            .accessibilityLabel(store.photo == nil ? "Add a photo" : "Change photo")
+            .accessibilityAddTraits(.isButton)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+// MARK: - Your photo inside your orb, on every tab (the Profile page draws its own)
 
 struct ProfilePhoto: View {
     let orbit: Orbit
@@ -447,7 +486,8 @@ struct ProfilePhoto: View {
     var body: some View {
         let _ = orbit.frame
         ZStack(alignment: .topLeading) {
-            if orbit.tab == .profile, let img = store.photo, let you = orbit.engine.orbs.first(where: { $0.anchor }) {
+            if !orbit.attuning, orbit.story == nil, !orbit.profileSolo, let img = store.photo,
+               let you = orbit.engine.orbs.first(where: { $0.anchor }), you.r * orbit.U * orbit.zoom > 7 {
                 let p = orbit.toScreen(you.x, you.y)
                 let d = CGFloat(you.r * orbit.U * orbit.zoom) * 2 * 0.9
                 Image(uiImage: img)

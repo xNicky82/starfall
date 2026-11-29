@@ -207,3 +207,52 @@ static float tabShape(float2 p, float morph, int icon, float stretch) {
     float3 ink = float3(0.039, 0.039, 0.047);
     return half4(half3(ink * cov * alpha), half(cov * alpha));
 }
+
+// MARK: - A few orbs on a clear background (profile orb, card heads, pair tiles).
+// Same kernel, bands and body as the field, so a snapshot matches the field pixel for pixel,
+// but the ground is transparent: only the orbs and their soft shadow are drawn.
+[[ stitchable ]] half4 orbSnap(float2 position, half4 color, float nf,
+                              device const float *orbs, int orbsCount,
+                              device const float *offs, int offsCount,
+                              device const float *depth, int depthCount,
+                              device const float *pal, int palCount) {
+    int n = min(int(nf + 0.5), orbsCount / 4);
+    float2 p = position;
+    float F = 0.0; float2 G = float2(0.0); float2 gt; float Fs = 0.0;
+    float2 ps = p - float2(0.0, 14.0);
+    for (int i = 0; i < n; i++) {
+        float2 c = float2(orbs[i * 4], orbs[i * 4 + 1]);
+        float r = orbs[i * 4 + 2];
+        F += kern(p, c, r, gt); G += gt;
+        Fs += kern(ps, c, r, gt);
+    }
+    // premultiplied: start with the shadow the field would cast on the ground
+    float a = smoothstep(KT * 0.15, KT * 1.1, Fs) * 0.13;
+    float3 col = float3(0.0);
+    float cov[5] = { 0.0, 0.0, 0.0, 0.0, 0.0 };
+    for (int c = 0; c < 5; c++) {
+        float Fc = 0.0; float2 Gc = float2(0.0);
+        for (int i = 0; i < n; i++) {
+            int o = (i * 5 + c) * 3;
+            if (o + 2 >= offsCount || offs[o + 2] < 0.5) continue;
+            float2 oc = float2(orbs[i * 4], orbs[i * 4 + 1]) + float2(offs[o], offs[o + 1]);
+            float orr = max(orbs[i * 4 + 2] * offs[o + 2] - 1.4, 0.0);
+            Fc += kern(p, oc, orr, gt); Gc += gt;
+        }
+        if (Fc > 0.0) cov[c] = smoothstep(-0.8, 0.8, (Fc - KT) / max(length(Gc), 1e-5));
+    }
+    for (int k = 0; k < 5; k++) {
+        float d = float(4 - k);
+        for (int c = 0; c < 5 && c < depthCount; c++) {
+            if (abs(depth[c] - d) < 0.5) { col = col * (1.0 - cov[c]) + palColor(pal, c) * cov[c]; a = a * (1.0 - cov[c]) + cov[c]; }
+        }
+    }
+    float ed = (F - KT) / max(length(G), 1e-5);
+    float alpha = smoothstep(-0.9, 0.9, ed);
+    if (alpha > 0.0) {
+        float e0 = max(ed, 0.0);
+        float3 bc = float3(0.016, 0.018, 0.026) + float3(0.58, 0.60, 0.66) * exp(-e0 / 1.3) * 0.14;
+        col = col * (1.0 - alpha) + bc * alpha; a = a * (1.0 - alpha) + alpha;
+    }
+    return half4(half3(col), half(a));
+}

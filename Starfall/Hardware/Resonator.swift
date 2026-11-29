@@ -122,7 +122,11 @@ final class Resonator {
     private var lastTick = Date.distantPast
 
     func attach(_ o: ResonanceOutput) { outputs.append(o) }
-    func play(_ s: VibrationScore) { outputs.forEach { $0.perform(s) } }
+    func play(_ s: VibrationScore) {
+        // Settings > Haptics. The pebble (and any other attached output) still hears every cue.
+        let phoneOn = UserDefaults.standard.object(forKey: "pref.haptics") as? Bool ?? true
+        outputs.forEach { o in if phoneOn || !(o is PhoneHaptics) { o.perform(s) } }
+    }
     /// Rate-limited detent tick for sliders.
     func tick() {
         let now = Date()

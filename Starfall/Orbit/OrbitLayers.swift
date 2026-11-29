@@ -101,11 +101,9 @@ struct InboxLayer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            OrbitHeader(orbit: orbit, title: "Inbox", subtitle: "") {
-                Color.clear.frame(width: 48, height: 48) // your orb tucks in here
-            }
+            OrbitHeader(orbit: orbit, title: "Inbox", subtitle: "") { EmptyView() }
             Group {
-                if let id = orbit.threadID, let t = orbit.threads.first(where: { $0.id == id }) {
+                if let id = orbit.threadID, let t = orbit.thread(id) {
                     ThreadPane(orbit: orbit, thread: t)
                 } else {
                     rows
@@ -123,35 +121,40 @@ struct InboxLayer: View {
 
     private var rows: some View {
         VStack(spacing: 0) {
-            ForEach(orbit.threads.prefix(5)) { t in
-                Button { orbit.openThread(t.id) } label: {
-                    HStack(spacing: 14) {
-                        AvatarSlot(key: t.id.uuidString).frame(width: 66, height: 64)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(t.title).font(.display(16)).foregroundStyle(OrbPalette.ink)
-                            Text(preview(t))
-                                .font(.system(size: 14.5, weight: t.unread ? .medium : .regular))
-                                .foregroundStyle(t.unread ? OrbPalette.ink : OrbPalette.muted)
-                                .lineLimit(1)
-                        }
-                        Spacer(minLength: 8)
-                        VStack(alignment: .trailing, spacing: 8) {
-                            Text(t.time).font(.app(13)).foregroundStyle(OrbPalette.muted).monospacedDigit()
-                            Circle().fill(t.unread ? Element.tide.color : .clear).frame(width: 9, height: 9)
-                        }
+            row(orbit.notes, title: orbit.me.name.isEmpty ? "You" : orbit.me.name)
+            ForEach(orbit.threads.prefix(5)) { t in row(t, title: t.title) }
+        }
+    }
+
+    private func row(_ t: OrbThread, title: String) -> some View {
+        VStack(spacing: 0) {
+            Button { orbit.openThread(t.id) } label: {
+                HStack(spacing: 12) {
+                    AvatarSlot(key: t.id.uuidString).frame(width: 80, height: 64)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(title).font(.display(16)).foregroundStyle(OrbPalette.ink).lineLimit(1)
+                        Text(preview(t))
+                            .font(.app(14.5, t.unread ? .medium : .regular))
+                            .foregroundStyle(t.unread ? OrbPalette.ink : OrbPalette.muted)
+                            .lineLimit(1)
                     }
-                    .frame(minHeight: 78)
-                    .contentShape(Rectangle())
+                    Spacer(minLength: 8)
+                    VStack(alignment: .trailing, spacing: 8) {
+                        Text(t.time).font(.app(13)).foregroundStyle(OrbPalette.muted).monospacedDigit()
+                        Circle().fill(t.unread ? Element.tide.color : .clear).frame(width: 9, height: 9)
+                    }
                 }
-                .buttonStyle(.plain)
-                Rectangle().fill(OrbPalette.hair).frame(height: 0.5)
+                .frame(minHeight: 78)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            Rectangle().fill(OrbPalette.hair).frame(height: 0.5)
         }
     }
 
     private func preview(_ t: OrbThread) -> String {
         guard let m = t.msgs.last else { return "" }
-        if m.from == nil { return "You: " + m.text }
+        if m.from == nil { return t.members.isEmpty ? m.text : "You: " + m.text }
         if t.members.count > 1, let id = m.from, let s = orbit.soul(id) { return s.name + ": " + m.text }
         return m.text
     }
@@ -162,6 +165,7 @@ struct ThreadPane: View {
     let thread: OrbThread
     @State private var draft = ""
     @FocusState private var focused: Bool
+    @AppStorage("pref.receipts") private var receipts = true
 
     var body: some View {
         VStack(spacing: 0) {
@@ -176,7 +180,7 @@ struct ThreadPane: View {
                 .accessibilityLabel("Back to inbox")
                 AvatarSlot(key: "header").frame(width: 66, height: 56)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(thread.title).font(.display(17))
+                    Text(thread.members.isEmpty ? (orbit.me.name.isEmpty ? "You" : orbit.me.name) : thread.title).font(.display(17))
                 }
                 Spacer(minLength: 0)
             }
@@ -187,8 +191,10 @@ struct ThreadPane: View {
             ScrollViewReader { proxy in
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 6) {
+                        let lastMine = thread.msgs.lastIndex { $0.from == nil } ?? -1
                         ForEach(Array(thread.msgs.enumerated()), id: \.element.id) { i, m in
-                            bubble(m, showName: m.from != nil && thread.members.count > 1 && (i == 0 || thread.msgs[i - 1].from != m.from))
+                            bubble(m, showName: m.from != nil && thread.members.count > 1 && (i == 0 || thread.msgs[i - 1].from != m.from),
+                                   read: receipts && !thread.members.isEmpty && i == lastMine && i < thread.msgs.count - 1)
                                 .id(m.id)
                         }
                     }
@@ -237,11 +243,11 @@ struct ThreadPane: View {
         draft = ""
     }
 
-    @ViewBuilder private func bubble(_ m: OrbMessage, showName: Bool) -> some View {
+    @ViewBuilder private func bubble(_ m: OrbMessage, showName: Bool, read: Bool) -> some View {
         let mine = m.from == nil
         HStack {
             if mine { Spacer(minLength: 60) }
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: mine ? .trailing : .leading, spacing: 3) {
                 if showName, let id = m.from, let s = orbit.soul(id) {
                     Text(s.name).font(.app(12, .medium)).foregroundStyle(OrbPalette.muted).padding(.leading, 12)
                 }
@@ -251,6 +257,10 @@ struct ThreadPane: View {
                     .padding(.horizontal, 14).padding(.vertical, 10)
                     .background(mine ? OrbPalette.ink : Color.white.opacity(0.72),
                                 in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                if read {
+                    Text("Read").font(.app(12, .medium)).foregroundStyle(OrbPalette.muted)
+                        .padding(.trailing, 12)
+                }
             }
             if !mine { Spacer(minLength: 60) }
         }

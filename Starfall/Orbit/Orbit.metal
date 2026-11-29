@@ -120,6 +120,18 @@ static float sdBox(float2 p, float2 b) {
     float2 d = abs(p) - b;
     return length(max(d, float2(0.0))) + min(max(d.x, d.y), 0.0);
 }
+static float sdTriangle(float2 p, float2 a, float2 b, float2 c) {
+    float2 e0 = b - a, e1 = c - b, e2 = a - c;
+    float2 v0 = p - a, v1 = p - b, v2 = p - c;
+    float2 pq0 = v0 - e0 * clamp(dot(v0, e0) / dot(e0, e0), 0.0, 1.0);
+    float2 pq1 = v1 - e1 * clamp(dot(v1, e1) / dot(e1, e1), 0.0, 1.0);
+    float2 pq2 = v2 - e2 * clamp(dot(v2, e2) / dot(e2, e2), 0.0, 1.0);
+    float s = sign(e0.x * e2.y - e0.y * e2.x);
+    float2 d = min(min(float2(dot(pq0, pq0), s * (v0.x * e0.y - v0.y * e0.x)),
+                       float2(dot(pq1, pq1), s * (v1.x * e1.y - v1.y * e1.x))),
+                       float2(dot(pq2, pq2), s * (v2.x * e2.y - v2.y * e2.x)));
+    return -sqrt(d.x) * sign(d.y);
+}
 static float smin(float a, float b, float k) {
     float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
     return mix(b, a, h) - k * h * (1.0 - h);
@@ -135,10 +147,10 @@ static float iconSD(float2 p, int icon) {
         float body = sdBox(p - float2(0.0, 4.5), float2(7.0, 5.5)) - 1.2;
         float roof = sdBox(rot45(p - float2(0.0, -2.0)), float2(6.8, 6.8)) - 1.2;
         return min(body, roof);
-    } else if (icon == 2) { // inbox: a speech bubble
-        float b = sdCircle(p - float2(0.0, -1.0), 9.5);
-        float tail = sdBox(rot45(p - float2(-6.0, 7.0)), float2(3.0, 3.0)) - 0.8;
-        return smin(b, tail, 1.5);
+    } else if (icon == 2) { // inbox: a round speech bubble with a short tail at the bottom left
+        float b = sdCircle(p - float2(0.6, -1.2), 9.2);
+        float tail = sdTriangle(p, float2(-7.6, 3.4), float2(-9.8, 10.2), float2(-1.6, 7.4));
+        return smin(b, tail, 1.2);
     }
     // profile: head and shoulders
     float head = sdCircle(p - float2(0.0, -5.0), 5.2);
@@ -177,4 +189,21 @@ static float tabShape(float2 p, float morph, int icon, float stretch) {
     acc = ink * cov + acc * (1.0 - cov);
     alpha = cov + alpha * (1.0 - cov);
     return half4(half3(acc), half(alpha));
+}
+
+/// The other tabs' icons, drawn with exactly the same shapes the orb settles into.
+/// centres: 4 × x positions (bar-local points); active: the tab the orb is on (its icon is the orb itself).
+[[ stitchable ]] half4 tabIcons(float2 position, half4 color, float iconY, float activef, float c0, float c1, float c2, float c3, float alpha) {
+    int active = int(activef + 0.5);
+    float xs[4] = { c0, c1, c2, c3 };
+    float cov = 0.0;
+    for (int i = 0; i < 4; i++) {
+        if (i == active) continue;
+        float2 p = position - float2(xs[i], iconY);
+        if (abs(p.x) > 16.0 || abs(p.y) > 16.0) continue;
+        float sd = iconSD(p, i);
+        cov = max(cov, 1.0 - smoothstep(-0.6, 0.6, sd));
+    }
+    float3 ink = float3(0.039, 0.039, 0.047);
+    return half4(half3(ink * cov * alpha), half(cov * alpha));
 }

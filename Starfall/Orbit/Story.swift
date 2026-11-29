@@ -26,8 +26,12 @@ final class Story {
     private(set) var knob: CGPoint?
     private(set) var pills: [Pill] = []
     private(set) var contactsOn = false
+    /// The arrow orb that moves you on (name, know you).
+    private(set) var nextOn = false
+    private var nextTapped = false
+    func next() { if nextOn { nextTapped = true; Resonator.shared.play(.snap) } }
     struct ChoiceView: Identifiable { let id: Int; let label: String; let symbol: String?; let sex: String?; var at: CGPoint = .zero; var r: CGFloat = 0 }
-    struct Pill: Identifiable { let id: Int; let name: String; let kids: [String]; let child: Bool; let parent: String?; let born: Double; let slot: Int; var at: CGPoint = .zero; var shown: CGPoint?; var fading = false; var gone = false; var goneAt = 0.0 }
+    struct Pill: Identifiable { let id: Int; let name: String; let kids: [String]; let child: Bool; let parent: String?; let born: Double; let slot: Int; var at: CGPoint = .zero; var shown: CGPoint?; var fading = false; var gone = false; var goneAt = 0.0; var tapped = false; var alpha = 0.0; var scale = 0.6 }
 
     // MARK: Story state
     private var me: Soul
@@ -40,7 +44,7 @@ final class Story {
     private var lastAct = 0.0
 
     // name
-    private let letters: [Character] = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ ")
+    private let letters: [Character] = Array("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
     private var ringLetters: [Orb] = []
     private var row: [Orb] = []
     private var lastName = 0.0
@@ -51,6 +55,7 @@ final class Story {
     private var lastAdd = 0.0
     private var spawnT = 0.0
     private var drain = false
+    private var ageStart = 0.0
     private var ageConfirmed = false
     // choices
     private var choiceOrbs: [Orb] = []
@@ -66,6 +71,7 @@ final class Story {
     private var queue: [(String, [String])] = []
     private var taken = Set<String>()
     private var lastDrill = 0.0
+    private var lastPill = 0.0
     private var allSet = 0.0
     private var pillSeq = 0
     // contacts
@@ -227,9 +233,9 @@ final class Story {
         return o
     }
     private var rowGeom: (rr: Double, step: Double, total: Double) {
-        let n = Double(row.count), room = 2 * (nameR - letterR * 1.7)
-        let rr = min(letterR * 1.25, room / ((n + 1) * 1.86))
-        return (rr, rr * 1.86, (n + 1) * rr * 1.86)
+        let n = Double(max(1, row.count)), room = 2 * (nameR - letterR * 1.7)
+        let rr = min(letterR * 1.25, room / (n * 1.86))
+        return (rr, rr * 1.86, n * rr * 1.86)
     }
     private func toRow(_ o: Orb) {
         ringLetters.removeAll { $0 === o }
@@ -245,21 +251,27 @@ final class Story {
         return out
     }
     @MainActor private func sName() async throws {
-        row = []; lastName = 0; you?.tr = 0.12
+        row = []; lastName = 0; nextTapped = false
         stage = .name
+        // your orb becomes the ring of letters
+        you?.tr = 0
         for i in letters.indices { spawnLetter(i); try await sleep(0.035) }
         try await cap("Spell your name")
-        // no button: a beat after the last letter lands, your orb takes the name
-        try await until { row.contains { $0.letter != " " } && g == nil && clock - lastName > 2.6 }
+        // the arrow orb moves you on; otherwise ten quiet seconds after the last letter
+        try await until {
+            nextOn = !row.isEmpty
+            return !row.isEmpty && g == nil && (nextTapped || clock - lastName > 10)
+        }
+        nextOn = false
         stage = .nameOut
-        let full = nameSoFar.trimmingCharacters(in: .whitespaces).split(separator: " ").joined(separator: " ")
-        me.fullName = full; me.name = full.split(separator: " ").first.map(String.init) ?? full
+        let full = nameSoFar
+        me.fullName = full; me.name = full
         try await cap(nil)
         let c = center
-        for (i, o) in row.enumerated() { o.free = true; o.home = (c.x, c.y, 12); _ = i }
+        for o in row { o.free = true; o.home = (c.x, c.y, 12) }
         try await sleep(0.3)
         for o in ringLetters { o.orbit = nil; o.home = (c.x, c.y, 9) }
-        try await sleep(0.2); you?.tr = 0.12 * 1.2; you?.grab = nil; thump(0.6)
+        try await sleep(0.2); you?.tr = 0.12 * 1.2; thump(0.6)
         try await sleep(0.5)
         for o in row + ringLetters { engine.remove(o.id) }
         row = []; ringLetters = []
@@ -268,14 +280,11 @@ final class Story {
         try await sleep(2.7); dance = nil; wiggle = 0; armsOff(); try await sleep(0.7)
     }
     private func tickLetters() {
-        guard stage == .name, let y = you else { return }
-        let c = center, geo = rowGeom, n = row.count
+        guard stage == .name else { return }
+        let c = center, geo = rowGeom
         for (i, o) in row.enumerated() where o.grab == nil {
             o.tr = geo.rr; o.home = (c.x - geo.total / 2 + geo.step * (Double(i) + 0.5), c.y, 14)
         }
-        y.tr = n > 0 ? geo.rr * 1.1 : 0.12
-        y.grabK = n > 0 ? 14 : 16
-        y.grab = n > 0 ? SIMD2(c.x - geo.total / 2 + geo.step * (Double(n) + 0.5), c.y) : nil
     }
     /// Letter labels for the layer.
     struct LetterLabel: Identifiable { let id: UUID; let text: String; let at: CGPoint; let size: CGFloat }
@@ -284,24 +293,28 @@ final class Story {
         var up = true
         for o in row {
             guard let ch = o.letter else { continue }
-            let t = ch == " " ? "" : (up ? String(ch) : String(ch).lowercased())
-            up = ch == " "
+            let t = up ? String(ch) : String(ch).lowercased()
+            up = false
             out.append(LetterLabel(id: o.id, text: t, at: screen(o), size: CGFloat(max(9, rpx(o) * 0.95))))
         }
-        for o in ringLetters { if let ch = o.letter { out.append(LetterLabel(id: o.id, text: ch == " " ? "␣" : String(ch), at: screen(o), size: CGFloat(max(9, rpx(o) * 0.95)))) } }
+        for o in ringLetters { if let ch = o.letter { out.append(LetterLabel(id: o.id, text: String(ch), at: screen(o), size: CGFloat(max(9, rpx(o) * 0.95)))) } }
         return out
     }
 
     // MARK: 3. How old are you
-    private let pitTopF = 0.75, gravity = 2.6
+    private let pitTopF = 0.74
     private var pitTop: Double { H * pitTopF }
-    private var pitFill: Int { let r = br * U; return Int(W * (H - pitTop) * 0.78 / (.pi * r * r)) }
+    private var pitFill: Int { let r = br * U; return Int(W * (H - pitTop) * 0.62 / (.pi * r * r)) }
     private func ringR(_ n: Int) -> Double { let chord = n > 2 ? br * 1.94 / (2 * sin(.pi / Double(n))) : 0; return max(br * 3, chord) }
+    /// A ball rises slowly from below and settles somewhere in the pit; some float a little higher.
     private func spawnBank() {
         let r = br * U
-        let p = world(CGPoint(x: r + Double.random(in: 0...1) * (W - 2 * r), y: H + r * 0.6))
-        let o = engine.addStandIn(r: br, at: p)
-        o.bankOrb = true; o.nospring = true; o.grav = gravity; o.vy = -0.4
+        let hx = r + Double.random(in: 0...1) * (W - 2 * r)
+        let floaty = Double.random(in: 0...1) < 0.18
+        let hy = floaty ? pitTop - Double.random(in: 10...60) : pitTop + 16 + Double.random(in: 0...1) * (H - pitTop - 16 - r)
+        let o = engine.addStandIn(r: br * Double.random(in: 0.9...1.08), at: world(CGPoint(x: hx + Double.random(in: -20...20), y: H + r * 1.2)))
+        o.bankOrb = true
+        o.homeAnchor = SIMD2(hx, hy)
         o.jit = Double.random(in: -0.4...0.4); o.jr = Double.random(in: -0.25...0.25)
         bank.append(o)
     }
@@ -316,12 +329,14 @@ final class Story {
     }
     private func leaveRing(_ o: Orb) {
         ring.removeAll { $0 === o }
-        o.orbit = nil; o.tr = br; o.bankOrb = true; o.grav = gravity
+        o.orbit = nil; o.tr = br; o.bankOrb = true; o.nospring = false
+        let p = screen(o)
+        o.homeAnchor = SIMD2(Double(p.x), max(pitTop + 16, Double(p.y)))
         bank.append(o); tick(); lastAdd = clock
     }
     @MainActor private func sAge() async throws {
         br = orbit.friends.reduce(0) { $0 + Orbit.radius(of: $1) } / Double(max(1, orbit.friends.count)) * min(0.56, W / U * 0.5)
-        ring = []; bank = []; lastAct = clock; lastAdd = 0; ageConfirmed = false; spawnT = 0; cyF = 0.36; drain = false
+        ring = []; bank = []; lastAct = clock; lastAdd = 0; ageConfirmed = false; spawnT = 0; cyF = 0.36; drain = false; ageStart = clock
         stage = .age
         try await sleep(0.35)
         // your orb breaks into the first eighteen
@@ -341,7 +356,7 @@ final class Story {
         var b = me.basics ?? Basics(); b.age = ring.count; me.basics = b
         thump(0.6)
         drain = true
-        for o in bank { o.fly = false; o.grav = gravity * 1.6 }
+        for o in bank { o.fly = false; o.homeAnchor = nil; o.home = (o.x, world(CGPoint(x: 0, y: H + 160)).y, 2.5) }
         for o in ring { o.orbit = nil; o.home = (engine.cx, engine.cy, 10) }
         numberOn = false; promptOn = false
         try await sleep(0.38); you?.tr = 0.12; try await sleep(0.2)
@@ -358,40 +373,25 @@ final class Story {
         for o in ring where o.grab != nil && n > 18 && hypot(o.x - c.x, o.y - c.y) > R + br * 2.5 { shown -= 1 }
         return max(18, shown)
     }
-    private func pitPhysics() {
-        let ps = bank.filter { $0.grab == nil && !$0.fly && $0.alive }
-        let tl = world(CGPoint(x: 0, y: 0)), brp = world(CGPoint(x: W, y: H - 2))
-        for _ in 0..<3 {
-            for i in ps.indices {
-                let a = ps[i]
-                for j in (i + 1)..<max(i + 1, ps.count) {
-                    let b = ps[j], dx = b.x - a.x, dy = b.y - a.y, mn = (a.r + b.r) * 1.1, d2 = dx * dx + dy * dy
-                    if d2 >= mn * mn || d2 < 1e-10 { continue }
-                    let d = sqrt(d2), push = (mn - d) / 2, ux = dx / d, uy = dy / d
-                    a.x -= ux * push; a.y -= uy * push; b.x += ux * push; b.y += uy * push
-                    let rv = (b.vx - a.vx) * ux + (b.vy - a.vy) * uy
-                    if rv < 0 { a.vx += ux * rv * 0.5; a.vy += uy * rv * 0.5; b.vx -= ux * rv * 0.5; b.vy -= uy * rv * 0.5 }
-                }
-                if !drain && a.y + a.r > brp.y { a.y = brp.y - a.r; if a.vy > 0 { a.vy = 0 } }
-                if a.x - a.r < tl.x { a.x = tl.x + a.r; a.vx = abs(a.vx) * 0.3 }
-                if a.x + a.r > brp.x { a.x = brp.x - a.r; a.vx = -abs(a.vx) * 0.3 }
-            }
-        }
-    }
     private func tickAge() {
         let c = center
-        if stage == .age && bank.count < min(pitFill, Orbit.capacity - 14 - ring.count) && clock - spawnT > (bank.count < 20 ? 0.03 : 0.14) { spawnBank(); spawnT = clock }
+        // the pit fills quickly at first, then tops itself up slowly, one ball rising at a time
+        let want = min(pitFill, Orbit.capacity - 14 - ring.count)
+        if stage == .age && bank.count < want && clock - spawnT > (clock - ageStart < 2.2 ? 0.05 : 0.7) { spawnBank(); spawnT = clock }
         for o in bank {
-            if o.grab != nil { o.grav = 0; continue }
+            if o.grab != nil { o.home = nil; continue }
             if o.fly {
                 let sy = Double(screen(o).y)
-                if hypot(o.x - c.x, o.y - c.y) < ringR(ring.count) + br * 2.2 || sy < pitTop - 140 { joinRing(o, quiet: false); continue }
-                if clock - o.flyT > 1.5 { o.fly = false; o.home = nil; o.grav = gravity } else { o.grav = 0; o.home = (c.x, c.y, 6) }
-                continue
+                if hypot(o.x - c.x, o.y - c.y) < ringR(ring.count) + br * 2.2 || sy < pitTop - 160 { joinRing(o, quiet: false); continue }
+                if clock - o.flyT > 1.5 { o.fly = false } else { o.home = (c.x, c.y, 6); continue }
             }
-            if stage == .age { o.grav = gravity }
+            // ebb and flow: each ball's spot drifts slowly, so the pit breathes instead of sitting in a grid
+            if let a = o.homeAnchor {
+                let hx = a.x + sin(clock * 0.23 + o.seed) * 14, hy = a.y + sin(clock * 0.31 + o.seed * 1.7) * 10
+                let w = world(CGPoint(x: hx, y: hy))
+                o.home = (w.x, w.y, 1.3)
+            }
         }
-        pitPhysics()
         guard stage == .age else { return }
         // past a point the ring stops growing and its orbs get a touch smaller, so it always fits above the prompt
         let n = ring.count, Rmax = min(W / 2 - 22, pitTop - 120 - H * cyF) / U
@@ -412,7 +412,7 @@ final class Story {
         choiceOrbs = []; picked = nil
         if let caption { try await cap(caption) }
         let c = center
-        you?.tr = 0.04 // a little of it always stays in the middle
+        you?.tr = 0 // your orb becomes the options
         for (i, op) in opts.enumerated() {
             let o = engine.addStandIn(r: r, at: c)
             o.nospring = true; o.home = (c.x + positions[i].0, c.y + positions[i].1, 5); o.choice = op.value
@@ -426,8 +426,8 @@ final class Story {
         let p = picked ?? opts[0].value
         choicesOn = false
         for o in choiceOrbs { o.home = (c.x, c.y, 2.2) } // back together, slowly
-        try await sleep(0.7); you?.tr = 0.12
-        try await sleep(0.5); for o in choiceOrbs { engine.remove(o.id) }
+        try await sleep(0.9); you?.tr = 0.12
+        try await sleep(0.25); for o in choiceOrbs { engine.remove(o.id) }
         try await sleep(0.3); choiceOrbs = []; choiceViews = []; try await cap(nil)
         try await sleep(0.7)
         return p
@@ -481,7 +481,10 @@ final class Story {
         stage = .know
         try await cap(Catalog.axes[0].name)
         lastAct = clock
-        try await until { allSet > 0 && g == nil && clock - lastAct > 7 }
+        nextTapped = false
+        try await until { nextOn = allSet > 0; return nextTapped }
+        nextOn = false
+        orbit.targetZoom = 1
         stage = .knowOut
         clearPills(); knob = nil
         var ax: [String: Double] = [:]
@@ -513,24 +516,30 @@ final class Story {
     }
     private func releaseArm(_ j: Int) {
         isSet[j] = true; active = nil
-        showPills(j)
         if j == open && open < 4 { open += 1 }
         if isSet.allSatisfy({ $0 }) && allSet == 0 { allSet = clock }
     }
-    // interests float around the tip; untouched ones fade away and something else takes their place
-    private let life = 4.3, fade = 2.1, maxVis = 6
+    // interests float around the tip: more of them the further the colour is pulled out.
+    // Untouched ones fade away slowly and something else takes their place.
+    private let life = 4.6, fade = 3.2, maxVis = 10
+    private func wantPills(_ j: Int) -> Int { 3 + Int((amt[j] * 7).rounded()) }
     private func showPills(_ j: Int) {
         if intsAxis == j { return }
         clearPills()
         intsAxis = j
         queue = Catalog.axes[j].ints.filter { !taken.contains($0.0) }
-        for i in 0..<5 where !queue.isEmpty { addPill(queue.removeFirst(), child: false, parent: nil, delay: Double(i) * 0.12) }
     }
     private func addPill(_ v: (String, [String]), child: Bool, parent: String?, delay: Double = 0) {
         pillSeq += 1
-        let used = Set(pills.filter { !$0.gone }.map(\.slot))
-        let slot = (0..<maxVis).first { !used.contains($0) } ?? 0
+        let live = pills.filter { !$0.gone }
+        // a free spot around the tip: spread across the arc, inner and outer rows
+        let used = Set(live.map(\.slot))
+        let slot = (0..<maxVis).filter { !used.contains($0) }.randomElement() ?? 0
         pills.append(Pill(id: pillSeq, name: v.0, kids: v.1, child: child, parent: parent, born: clock + delay, slot: slot))
+    }
+    private func retire(_ i: Int) {
+        pills[i].gone = true; pills[i].goneAt = clock
+        if !pills[i].child { queue.append((pills[i].name, pills[i].kids)) }
     }
     private func clearPills() { for i in pills.indices where !pills[i].gone { pills[i].gone = true; pills[i].goneAt = clock }; intsAxis = nil }
     func tapPill(_ id: Int) {
@@ -541,54 +550,72 @@ final class Story {
         me.interests[iid] = 6; taken.insert(p.name); counts[el.index] += 1
         if let parent = p.parent { var pk = me.picks ?? [:]; pk[parent, default: []].append(p.name); me.picks = pk }
         thump(0.25 + 0.08 * Float(min(6, counts[el.index])))
-        pills[i].gone = true; pills[i].goneAt = clock
+        pills[i].gone = true; pills[i].goneAt = clock; pills[i].tapped = true
         let kids = p.kids.filter { !taken.contains($0) }
         if !kids.isEmpty {
-            addPill((kids[0], []), child: true, parent: iid)
-            if kids.count > 1 && pills.filter({ !$0.gone }).count < maxVis { addPill((kids[1], []), child: true, parent: iid, delay: 0.12) }
-            lastDrill = clock
-        } else if !queue.isEmpty { addPill(queue.removeFirst(), child: false, parent: nil) }
+            addPill((kids[0], []), child: true, parent: iid, delay: 0.15)
+            if kids.count > 1 { addPill((kids[1], []), child: true, parent: iid, delay: 0.3) }
+        }
     }
     private func tickPills() {
-        pills.removeAll { $0.gone && clock - $0.goneAt > 0.6 }
+        pills.removeAll { $0.gone && clock - $0.goneAt > 0.8 }
+        // smooth in and out, computed every frame so nothing pops
+        for i in pills.indices {
+            let p = pills[i], inK = orbSmooth(0, 0.45, clock - p.born)
+            var a = inK
+            if p.fading && !p.gone { a *= 1 - orbSmooth(fade, life, clock - p.born) * 0.85 }
+            if p.gone { a *= 1 - orbSmooth(0, 0.6, clock - p.goneAt) }
+            pills[i].alpha = a
+            pills[i].scale = 0.6 + 0.4 * inK - (p.gone ? (p.tapped ? -0.15 : 0.2) * orbSmooth(0, 0.6, clock - p.goneAt) : 0)
+        }
         guard let j = intsAxis else { return }
+        // age out gently
         for i in pills.indices where !pills[i].gone {
             let age = clock - pills[i].born
-            pills[i].fading = age > fade
-            if age > life {
-                pills[i].gone = true; pills[i].goneAt = clock
-                if !pills[i].child { queue.append((pills[i].name, pills[i].kids)) }
-                if !queue.isEmpty { addPill(queue.removeFirst(), child: false, parent: nil) }
-            }
+            pills[i].fading = age > fade && !pills[i].child
+            if age > life && !pills[i].child { retire(i) }
+            if pills[i].child && age > life * 1.6 { retire(i) }
         }
+        // keep as many as the colour is long: pulling out brings more, pushing in lets them go
+        var live = pills.indices.filter { !pills[$0].gone }
+        let want = wantPills(j)
+        if live.count > want {
+            for i in live.sorted(by: { pills[$0].born < pills[$1].born }).prefix(live.count - want) { retire(i) }
+        } else if live.count < want && !queue.isEmpty && clock - lastPill > 0.22 {
+            addPill(queue.removeFirst(), child: false, parent: nil); lastPill = clock
+        }
+        live = pills.indices.filter { !pills[$0].gone || pills[$0].shown != nil }
         let (t, a) = tip(j), o = you.map { screen($0) } ?? .zero, orr = you.map { rpx($0) } ?? 0
         let top = Double(orbit.insets.top), bot = Double(orbit.insets.bottom)
-        var ps: [(Int, Double, Double, Double, Double)] = pills.indices.filter { !pills[$0].gone }.map { i in
-            let pl = pills[i], off = (Double(pl.slot) - Double(maxVis - 1) / 2) * 0.62, ang = a + off, dist = 78 + Double(pl.slot % 2) * 46
-            let w = Double(pl.name.count) * 8.2 + 42
-            return (i, Double(t.x) + cos(ang) * dist, Double(t.y) + sin(ang) * dist, w, 38.0)
+        // each slot has its own spot on an arc around the tip; they never trade places
+        var ps: [(Int, Double, Double, Double, Double)] = live.map { i in
+            let pl = pills[i], k = Double(pl.slot)
+            let off = ((k.truncatingRemainder(dividingBy: 5)) - 2) * 0.5, row = pl.slot >= 5 ? 1.0 : 0.0
+            let ang = a + off + row * 0.25, dist = 58 + row * 52
+            let w = Double(pl.name.count) * 6.6 + 34
+            return (i, Double(t.x) + cos(ang) * dist, Double(t.y) + sin(ang) * dist, w, 30.0)
         }
-        for _ in 0..<8 {
+        for _ in 0..<6 {
             for i in ps.indices { for k in (i + 1)..<max(i + 1, ps.count) {
                 let dx = ps[k].1 - ps[i].1, dy = ps[k].2 - ps[i].2
-                let ox = (ps[i].3 + ps[k].3) / 2 + 8 - abs(dx), oy = (ps[i].4 + ps[k].4) / 2 + 6 - abs(dy)
+                let ox = (ps[i].3 + ps[k].3) / 2 + 6 - abs(dx), oy = (ps[i].4 + ps[k].4) / 2 + 5 - abs(dy)
                 if ox > 0 && oy > 0 {
                     if oy < ox { let m = oy / 2 * (dy < 0 ? -1 : 1); ps[i].2 -= m; ps[k].2 += m }
                     else { let m = ox / 2 * (dx < 0 ? -1 : 1); ps[i].1 -= m; ps[k].1 += m }
                 }
             } }
             for i in ps.indices {
-                let dx = ps[i].1 - Double(o.x), dy = ps[i].2 - Double(o.y), d = max(1, hypot(dx, dy)), need = orr * 1.25 + ps[i].4 / 2 + 10
+                let dx = ps[i].1 - Double(o.x), dy = ps[i].2 - Double(o.y), d = max(1, hypot(dx, dy)), need = orr * 1.15 + ps[i].4 / 2 + 6
                 if d < need { ps[i].1 = Double(o.x) + dx / d * need; ps[i].2 = Double(o.y) + dy / d * need }
-                ps[i].1 = max(ps[i].3 / 2 + 10, min(W - ps[i].3 / 2 - 10, ps[i].1))
-                ps[i].2 = max(top + 150, min(H - bot - 90, ps[i].2))
+                ps[i].1 = max(ps[i].3 / 2 + 8, min(W - ps[i].3 / 2 - 8, ps[i].1))
+                ps[i].2 = max(top + 110, min(H - bot - 120, ps[i].2))
             }
         }
         for p in ps {
-            let bob = sin(clock / 0.9 + Double(pills[p.0].id)) * 3.5
+            let bob = sin(clock / 0.9 + Double(pills[p.0].id)) * 3
             let target = CGPoint(x: p.1, y: p.2 + bob)
-            if let s = pills[p.0].shown { pills[p.0].shown = CGPoint(x: s.x + (target.x - s.x) * 0.12, y: s.y + (target.y - s.y) * 0.12) }
-            else { pills[p.0].shown = target }
+            if let s = pills[p.0].shown { pills[p.0].shown = CGPoint(x: s.x + (target.x - s.x) * 0.08, y: s.y + (target.y - s.y) * 0.08) }
+            else { pills[p.0].shown = CGPoint(x: Double(t.x), y: Double(t.y)) } // pops out of the tip
         }
     }
     func axisColor(_ id: Int) -> Color { intsAxis.map { Catalog.axes[$0].element.color } ?? OrbPalette.ink }
@@ -646,7 +673,7 @@ final class Story {
         g = Grab(o: o, start: p, off: o.map { SIMD2($0.x - w.x, $0.y - w.y) } ?? .zero, p0: w)
         if stage == .know, let j = grabArm(w) {
             g?.arm = j; g?.amt0 = amt[j]; active = j; knob = nil
-            if intsAxis != nil && intsAxis != j { clearPills() }
+            showPills(j)
             Task { @MainActor in try? await self.cap(Catalog.axes[j].name) }
             if !told {
                 told = true
@@ -672,6 +699,7 @@ final class Story {
                 man[Catalog.axes[j].element.index].z += 0.12
             }
             amt[j] = v
+            orbit.targetZoom = 1 - 0.2 * v
             return
         }
         guard let o = gr.o, gr.moved else { return }
@@ -684,7 +712,7 @@ final class Story {
             return
         }
         if stage == .age || stage == .name {
-            o.pin = nil; o.home = nil; o.grav = 0; o.fly = false; o.orbit = nil
+            o.pin = nil; o.home = nil; o.fly = false; o.orbit = nil
             o.grab = SIMD2(w.x + gr.off.x, w.y + gr.off.y)
         }
     }
@@ -711,7 +739,6 @@ final class Story {
                 return
             }
             if hypot(o.x - c.x, o.y - c.y) < nameR - letterR * 2 {
-                if o.letter == " " && row.isEmpty { o.orbit = ringSlot(o.letterIndex); return }
                 let i = o.letterIndex
                 toRow(o)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) { [weak self] in
@@ -727,7 +754,7 @@ final class Story {
                 if ring.count > 18 && hypot(o.x - c.x, o.y - c.y) > ringR(ring.count) + br * 2.5 { leaveRing(o) }
             } else {
                 let sy = Double(screen(o).y)
-                if o.vy < -0.15 || sy < pitTop - 40 { o.fly = true; o.flyT = clock } else { o.grav = gravity }
+                if o.vy < -0.15 || sy < pitTop - 40 { o.fly = true; o.flyT = clock }
             }
         }
     }
@@ -838,23 +865,35 @@ struct StoryLayer: View {
             ForEach(story.pills) { p in
                 if let at = p.shown {
                     Button { story.tapPill(p.id) } label: {
-                        HStack(spacing: 8) {
-                            Circle().fill(story.axisColor(p.id)).frame(width: 9, height: 9)
-                            Text(p.name).font(.app(15, .semibold)).foregroundStyle(OrbPalette.ink)
+                        HStack(spacing: 6) {
+                            Circle().fill(story.axisColor(p.id)).frame(width: 7, height: 7)
+                            Text(p.name).font(.app(13, .semibold)).foregroundStyle(OrbPalette.ink)
                         }
-                        .padding(.horizontal, 15).padding(.vertical, 11)
+                        .padding(.horizontal, 12).padding(.vertical, 7)
                         .glassCapsule()
-                        .overlay(Capsule().strokeBorder(p.child ? story.axisColor(p.id) : .clear, lineWidth: 1.5))
+                        .overlay(Capsule().strokeBorder(p.child ? story.axisColor(p.id) : .clear, lineWidth: 1.2))
                     }
                     .buttonStyle(.plain)
                     .fixedSize()
+                    .scaleEffect(p.scale)
+                    .opacity(p.alpha)
                     .position(at)
-                    .opacity(p.gone ? 0 : p.fading ? 0 : 1)
-                    .animation(.linear(duration: p.fading && !p.gone ? 2.2 : 0.3), value: p.fading)
-                    .animation(.easeOut(duration: 0.3), value: p.gone)
-                    .allowsHitTesting(!p.gone)
+                    .allowsHitTesting(!p.gone && p.alpha > 0.3)
                 }
             }
+            // the arrow orb: moves you on
+            Button { story.next() } label: {
+                Image(systemName: "arrow.right").font(.system(size: 21, weight: .semibold)).foregroundStyle(OrbPalette.paper)
+                    .frame(width: 58, height: 58)
+                    .background(OrbPalette.ink, in: Circle())
+                    .shadow(color: .black.opacity(0.2), radius: 12, y: 8)
+            }
+            .buttonStyle(.plain)
+            .scaleEffect(story.nextOn ? 1 : 0.5)
+            .opacity(story.nextOn ? 1 : 0)
+            .animation(.spring(response: 0.45, dampingFraction: 0.7), value: story.nextOn)
+            .allowsHitTesting(story.nextOn)
+            .position(x: orbit.size.width / 2, y: orbit.size.height - orbit.insets.bottom - 46)
             // contacts
             if story.contactsOn {
                 VStack(spacing: 54) {

@@ -12,6 +12,16 @@ struct OrbitTabBar: View {
         let _ = orbit.frame
         let u = orbit.tabUniforms()
         ZStack {
+            // the other tabs: same silhouettes as the orb's icons, just resting
+            Rectangle()
+                .fill(Color.white)
+                .colorEffect(ShaderLibrary.tabIcons(
+                    .float(OrbitTabBar.iconY),
+                    .float(Float(orbit.tab.rawValue)),
+                    .float(Float(orbit.tabCenter(.friends))), .float(Float(orbit.tabCenter(.home))),
+                    .float(Float(orbit.tabCenter(.inbox))), .float(Float(orbit.tabCenter(.profile))),
+                    .float(0.78)))
+                .allowsHitTesting(false)
             Rectangle()
                 .fill(Color.white)
                 .colorEffect(ShaderLibrary.tabOrb(
@@ -29,10 +39,7 @@ struct OrbitTabBar: View {
                     let on = t == orbit.tab
                     Button { orbit.select(t) } label: {
                         VStack(spacing: 3) {
-                            Image(systemName: t.symbol)
-                                .font(.app(21, .regular))
-                                .frame(height: 28)
-                                .opacity(on ? 0 : 1) // the orb becomes this icon
+                            Color.clear.frame(height: 28) // icons are drawn by the shaders above
                             Text(t.title).font(.system(size: 10.5, weight: on ? .semibold : .medium))
                         }
                         .foregroundStyle(on ? OrbPalette.ink : OrbPalette.ink.opacity(0.62))

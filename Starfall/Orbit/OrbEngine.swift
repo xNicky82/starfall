@@ -64,6 +64,8 @@ final class Orb {
     var bankOrb = false
     var flyT = 0.0
     var jit = 0.0, jr = 0.0, ang = 0.0
+    /// Screen-space resting spot for a ball in the age pit (it drifts around this).
+    var homeAnchor: SIMD2<Double>?
 
     init(soul: Soul, r: Double, anchor: Bool, at p: SIMD2<Double>) {
         id = soul.id

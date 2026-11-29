@@ -9,6 +9,8 @@ struct DetailsSheet: View {
     @State private var cropping: CropJob?
     @State private var editing: EditJob?
     @State private var confirmReset = false
+    var pickOnAppear = false
+    @State private var picking = false
 
     var body: some View {
         NavigationStack {
@@ -58,7 +60,9 @@ struct DetailsSheet: View {
             }
             .scrollContentBackground(.hidden)
             .background(OrbPalette.ground)
-            .navigationTitle("Photo & name")
+            .navigationTitle("Settings")
+            .photosPicker(isPresented: $picking, selection: $pick, matching: .images)
+            .onAppear { if pickOnAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { picking = true } } }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .onChange(of: pick) { _, item in

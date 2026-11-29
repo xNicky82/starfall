@@ -99,6 +99,10 @@ final class Orbit {
     var keyboard: CGFloat = 0
     /// Profile: the details sheet (photo, age, location...).
     var showDetails = false
+    /// Open the details sheet straight into the photo picker (tapping your orb on Profile).
+    @ObservationIgnored var pickPhoto = false
+    @ObservationIgnored var profileScroll: CGFloat = 0
+    @ObservationIgnored private var profilePin = 0.0
     /// Onboarding: your orb is made in the field, before any tab exists.
     var attuning = false
     /// The onboarding story while it runs.
@@ -350,8 +354,15 @@ final class Orbit {
         let rPx = min(86, Orbit.radius(of: me, isMe: true) * 1.35 * U)
         let cyPx = orbTop + rPx
         you.tr = rPx / U
-        you.pin = SIMD2(0, toWorld(CGPoint(x: 0, y: cyPx), zoom: 1).y)
+        profilePin = toWorld(CGPoint(x: 0, y: cyPx), zoom: 1).y
+        you.pin = SIMD2(0, profilePin - Double(profileScroll) / U)
         you.forceBand = SIMD2(0, -1)
+    }
+    /// Profile scrolled: your orb rides along with the page.
+    func setProfileScroll(_ y: CGFloat) {
+        profileScroll = max(0, y)
+        guard tab == .profile, story == nil, let you = engine.get(me.id), you.pin != nil else { return }
+        you.pin = SIMD2(0, profilePin - Double(profileScroll) / U)
     }
     /// Onboarding finished: your orb shrinks down into the middle of Friends.
     func finishAttune() {
@@ -446,7 +457,7 @@ final class Orbit {
             switch tab {
             case .home, .friends: if sheet == .person(o.id) { closeSheet() } else { open(.person(o.id)) }
             case .inbox: select(.profile)
-            case .profile: showDetails = true
+            case .profile: pickPhoto = true; showDetails = true
             }
             return
         }
@@ -455,7 +466,7 @@ final class Orbit {
             if sheet == .person(o.id) { closeSheet() } else { open(.person(o.id)) }
         case .inbox:
             if let t = threads.first(where: { $0.members.contains(o.id) }) { openThread(t.id) }
-        case .profile: showDetails = true
+        case .profile: pickPhoto = true; showDetails = true
         }
     }
     func open(_ s: OrbitSheet) { sheet = s; Resonator.shared.play(.tick) }

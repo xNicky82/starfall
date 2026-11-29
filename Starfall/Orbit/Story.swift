@@ -27,7 +27,7 @@ final class Story {
     private(set) var pills: [Pill] = []
     private(set) var contactsOn = false
     struct ChoiceView: Identifiable { let id: Int; let label: String; let symbol: String?; let sex: String?; var at: CGPoint = .zero; var r: CGFloat = 0 }
-    struct Pill: Identifiable { let id: Int; let name: String; let kids: [String]; let child: Bool; let parent: String?; let born: Double; let slot: Int; var at: CGPoint = .zero; var shown: CGPoint?; var fading = false; var gone = false }
+    struct Pill: Identifiable { let id: Int; let name: String; let kids: [String]; let child: Bool; let parent: String?; let born: Double; let slot: Int; var at: CGPoint = .zero; var shown: CGPoint?; var fading = false; var gone = false; var goneAt = 0.0 }
 
     // MARK: Story state
     private var me: Soul
@@ -78,7 +78,7 @@ final class Story {
     init(orbit: Orbit) {
         self.orbit = orbit
         self.me = orbit.me
-        man = (0..<5).map { c in let a = Story.sector(c); return (a, 0, 1, a, 0, 1) }
+        man = (0..<5).map { c in let a = Story.sector(c); return (a: a, len: 0.0, z: 1.0, ta: a, tlen: 0.0, tz: 1.0) }
     }
 
     // MARK: Geometry helpers
@@ -206,7 +206,7 @@ final class Story {
     // MARK: 2. Spell your name
     private var nameR: Double { min(0.37, (W / 2 - 22) / U) }
     private var letterR: Double { .pi * nameR / Double(letters.count) / 1.04 }
-    private func ringSlot(_ i: Int) -> (a: Double, R: Double, dir: Double) { (-.pi / 2 + Double(i) * 2 * .pi / Double(letters.count), nameR, 2.2) }
+    private func ringSlot(_ i: Int) -> (a: Double, R: Double, dir: Double) { (-Double.pi / 2 + Double(i) * 2 * .pi / Double(letters.count), nameR, 2.2) }
     @discardableResult private func spawnLetter(_ i: Int) -> Orb {
         let o = engine.addStandIn(r: letterR, at: center)
         o.letter = letters[i]; o.letterIndex = i; o.nospring = true
@@ -388,7 +388,7 @@ final class Story {
             if o.grab != nil { o.orbit = nil; continue }
             o.tr = br * f
             let sp = 2 * .pi / Double(max(n, 1))
-            o.orbit = (-.pi / 2 + Double(i) * sp + o.jit * min(sp, 0.9) * 0.5, R + o.jr * br * f, 1)
+            o.orbit = (a: -Double.pi / 2 + Double(i) * sp + o.jit * min(sp, 0.9) * 0.5, R: R + o.jr * br * f, dir: 1.0)
         }
         promptOn = clock - lastAct > 8
     }
@@ -520,7 +520,7 @@ final class Story {
         let slot = (0..<maxVis).first { !used.contains($0) } ?? 0
         pills.append(Pill(id: pillSeq, name: v.0, kids: v.1, child: child, parent: parent, born: clock + delay, slot: slot))
     }
-    private func clearPills() { for i in pills.indices { pills[i].gone = true }; intsAxis = nil }
+    private func clearPills() { for i in pills.indices where !pills[i].gone { pills[i].gone = true; pills[i].goneAt = clock }; intsAxis = nil }
     func tapPill(_ id: Int) {
         guard let j = intsAxis, let i = pills.firstIndex(where: { $0.id == id && !$0.gone }) else { return }
         lastAct = clock
@@ -529,7 +529,7 @@ final class Story {
         me.interests[iid] = 6; taken.insert(p.name); counts[el.index] += 1
         if let parent = p.parent { var pk = me.picks ?? [:]; pk[parent, default: []].append(p.name); me.picks = pk }
         thump(0.25 + 0.08 * Float(min(6, counts[el.index])))
-        pills[i].gone = true
+        pills[i].gone = true; pills[i].goneAt = clock
         let kids = p.kids.filter { !taken.contains($0) }
         if !kids.isEmpty {
             addPill((kids[0], []), child: true, parent: iid)
@@ -538,13 +538,13 @@ final class Story {
         } else if !queue.isEmpty { addPill(queue.removeFirst(), child: false, parent: nil) }
     }
     private func tickPills() {
-        pills.removeAll { $0.gone && clock - $0.born > life + 1 && $0.shown == nil }
+        pills.removeAll { $0.gone && clock - $0.goneAt > 0.6 }
         guard let j = intsAxis else { return }
         for i in pills.indices where !pills[i].gone {
             let age = clock - pills[i].born
             pills[i].fading = age > fade
             if age > life {
-                pills[i].gone = true
+                pills[i].gone = true; pills[i].goneAt = clock
                 if !pills[i].child { queue.append((pills[i].name, pills[i].kids)) }
                 if !queue.isEmpty { addPill(queue.removeFirst(), child: false, parent: nil) }
             }
@@ -554,7 +554,7 @@ final class Story {
         var ps: [(Int, Double, Double, Double, Double)] = pills.indices.filter { !pills[$0].gone }.map { i in
             let pl = pills[i], off = (Double(pl.slot) - Double(maxVis - 1) / 2) * 0.62, ang = a + off, dist = 78 + Double(pl.slot % 2) * 46
             let w = Double(pl.name.count) * 8.2 + 42
-            return (i, Double(t.x) + cos(ang) * dist, Double(t.y) + sin(ang) * dist, w, 38)
+            return (i, Double(t.x) + cos(ang) * dist, Double(t.y) + sin(ang) * dist, w, 38.0)
         }
         for _ in 0..<8 {
             for i in ps.indices { for k in (i + 1)..<max(i + 1, ps.count) {
@@ -678,9 +678,8 @@ final class Story {
     func up(_ p: CGPoint) {
         guard let gr = g else { return }
         g = nil
-        let o = gr.o
-        o?.grab = nil
-        if let o, o.anchor { o.grabK = 16 }
+        gr.o?.grab = nil
+        if let a = gr.o, a.anchor { a.grabK = 16 }
         if let j = gr.arm {
             releaseArm(j)
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) { [weak self] in
@@ -689,7 +688,7 @@ final class Story {
             }
             return
         }
-        guard let o else { return }
+        guard let o = gr.o else { return }
         if stage == .choice, let c = o.choice, !gr.moved { picked = c; return }
         if stage == .name, o.letter != nil {
             let c = center, geo = rowGeom

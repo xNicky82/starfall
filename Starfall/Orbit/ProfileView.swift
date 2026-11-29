@@ -12,7 +12,7 @@ struct ProfileLayer: View {
         if let me = store.me {
             let soul = Binding<Soul>(get: { store.me ?? me }, set: { store.me = $0 })
             VStack(spacing: 0) {
-                OrbitHeader(orbit: orbit, title: "Profile", subtitle: "How you show up to others") {
+                OrbitHeader(orbit: orbit, title: "Profile", subtitle: "") {
                     Button { orbit.showDetails = true } label: {
                         Text(store.photo == nil ? "Add photo" : "Photo")
                             .font(.app(15, .semibold))
@@ -25,12 +25,9 @@ struct ProfileLayer: View {
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 28) {
                         ProfileHero(soul: soul, stats: [(orbit.friends.count, "friends"),
-                                                        (me.interests.count, "interests"),
-                                                        (Int(me.remaining.rounded()), "light left")])
-                        natureSection(soul)
-                        coloursSection(me)
+                                                        (me.interests.count, "interests")])
+                        axesSection(soul)
                         interestsSection(me, soul)
-                        valuesSection(me, soul)
                     }
                     .foregroundStyle(OrbPalette.ink)
                     .padding(.horizontal, 20)
@@ -48,6 +45,42 @@ struct ProfileLayer: View {
     }
 
     // MARK: Sections
+
+    /// The five sides of you, one bar per colour. Never below the floor: nobody has none of any.
+    private func axesSection(_ soul: Binding<Soul>) -> some View {
+        section("Your colours", "") {
+            VStack(spacing: 16) {
+                ForEach(Catalog.axes) { ax in
+                    let v = soul.wrappedValue.axes?[ax.element.rawValue] ?? (soul.wrappedValue.nature[ax.element] ?? 0.2) * 2.5
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) {
+                            Circle().fill(ax.element.color).frame(width: 9, height: 9)
+                            Text(ax.name).font(.app(15, .medium))
+                        }
+                        GeometryReader { g in
+                            let w = g.size.width
+                            ZStack(alignment: .leading) {
+                                Capsule().fill(OrbPalette.ink.opacity(0.07))
+                                Capsule().fill(ax.element.color).frame(width: w * CGFloat(min(1, max(Catalog.axisMin, v))))
+                            }
+                            .frame(height: 10)
+                            .frame(maxHeight: .infinity)
+                            .horizontalDrag { p in
+                                let nv = (min(1, max(Catalog.axisMin, Double(p.x / max(1, w)))) * 20).rounded() / 20
+                                guard abs(nv - v) > 0.001 else { return }
+                                Resonator.shared.tick()
+                                var ax2 = soul.wrappedValue.axes ?? Dictionary(uniqueKeysWithValues: Catalog.axes.map { a in
+                                    (a.element.rawValue, min(1, max(Catalog.axisMin, (soul.wrappedValue.nature[a.element] ?? 0.2) * 2.5))) })
+                                ax2[ax.element.rawValue] = nv
+                                soul.wrappedValue.axes = ax2
+                            }
+                        }
+                        .frame(height: 30)
+                    }
+                }
+            }
+        }
+    }
 
     private func natureSection(_ soul: Binding<Soul>) -> some View {
         section("Your nature", "Where you sit on each spectrum sets which colours you are.") {
@@ -120,7 +153,6 @@ struct ProfileLayer: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.display(20)).tracking(-0.2)
-                Text(note).font(.app(14)).foregroundStyle(OrbPalette.muted).fixedSize(horizontal: false, vertical: true)
             }
             content()
         }

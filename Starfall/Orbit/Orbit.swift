@@ -122,7 +122,10 @@ final class Orbit {
     @ObservationIgnored var U: Double = 390
     @ObservationIgnored var zoom = 1.0
     @ObservationIgnored var targetZoom = 1.0
-    @ObservationIgnored var camX = 0.0, camY = 0.0, targetCamX = 0.0, targetCamY = 0.0
+    @ObservationIgnored var camX = 0.0
+    @ObservationIgnored var camY = 0.0
+    @ObservationIgnored var targetCamX = 0.0
+    @ObservationIgnored var targetCamY = 0.0
     @ObservationIgnored var time = 0.0
     @ObservationIgnored var avatarFrames: [String: CGRect] = [:]
     @ObservationIgnored var cardHeight: CGFloat = 0
@@ -320,8 +323,8 @@ final class Orbit {
             let all = friends
             let inner = ringOrder(all.filter { closeCircle.contains($0.id) }), outer = ringOrder(all.filter { !closeCircle.contains($0.id) })
             var ts: [Target] = []
-            for (i, f) in inner.enumerated() { ts.append(Target(soul: f, r: Orbit.radius(of: f), orbit: (a: -.pi / 2 + Double(i) * 2 * .pi / Double(inner.count), R: Orbit.rings[0], dir: 1))) }
-            for (i, f) in outer.enumerated() { ts.append(Target(soul: f, r: Orbit.radius(of: f), orbit: (a: -.pi / 2 + (Double(i) + 0.5) * 2 * .pi / Double(outer.count), R: Orbit.rings[1], dir: -1))) }
+            for (i, f) in inner.enumerated() { ts.append(Target(soul: f, r: Orbit.radius(of: f), orbit: (a: -Double.pi / 2 + Double(i) * 2 * Double.pi / Double(inner.count), R: Orbit.rings[0], dir: 1.0))) }
+            for (i, f) in outer.enumerated() { ts.append(Target(soul: f, r: Orbit.radius(of: f), orbit: (a: -Double.pi / 2 + (Double(i) + 0.5) * 2 * Double.pi / Double(outer.count), R: Orbit.rings[1], dir: -1.0))) }
             scene(ts)
             // what you share leans toward you
             for o in engine.orbs where !o.anchor && o.alive {

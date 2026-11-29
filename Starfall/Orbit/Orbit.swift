@@ -7,6 +7,15 @@ import Observation
 enum OrbPalette {
     static var rgb: [SIMD3<Float>] { Element.allCases.map { SIMD3(Float($0.rgb.x), Float($0.rgb.y), Float($0.rgb.z)) } }
     static var flat: [Float] { rgb.flatMap { [$0.x, $0.y, $0.z] } }
+    /// Before you have colour: greys and beiges, one per energy.
+    static let greys: [SIMD3<Double>] = [[0.66, 0.63, 0.59], [0.55, 0.55, 0.56], [0.74, 0.70, 0.64], [0.82, 0.80, 0.74], [0.60, 0.59, 0.62]]
+    /// The palette mixed from grey (0) to full colour (1).
+    static func mixed(_ k: Double) -> [Float] {
+        Element.allCases.enumerated().flatMap { i, e -> [Float] in
+            let g = greys[i], c = g + (e.rgb - g) * k
+            return [Float(c.x), Float(c.y), Float(c.z)]
+        }
+    }
     static let ground = Color(red: 0.843, green: 0.843, blue: 0.835)
     static let ink = Color(red: 0.039, green: 0.039, blue: 0.047)
     static let ink2 = Color(red: 0.11, green: 0.11, blue: 0.12)
@@ -92,12 +101,20 @@ final class Orbit {
     var showDetails = false
     /// Onboarding: your orb is made in the field, before any tab exists.
     var attuning = false
+    /// The onboarding story while it runs.
+    @ObservationIgnored var story: Story?
+    /// 0 = greys, 1 = full colour (onboarding withholds colour until you've said who you are).
+    @ObservationIgnored var colMix = 1.0
+    /// Fixed stacking of the colour layers while drawing by hand.
+    @ObservationIgnored var layerOverride: [Int]?
+    /// Friends: which ring each friend sits on (true = close circle).
+    @ObservationIgnored var closeCircle: Set<UUID> = []
 
     // MARK: Field (not observed; `frame` ticks instead)
     @ObservationIgnored let engine: OrbEngine
     @ObservationIgnored private(set) var me: Soul
     @ObservationIgnored let others: [Soul]
-    @ObservationIgnored private let store: Store
+    @ObservationIgnored let store: Store
     @ObservationIgnored var size: CGSize = .zero
     @ObservationIgnored var insets = EdgeInsets()
     @ObservationIgnored var displayScale: CGFloat = 3
@@ -105,12 +122,14 @@ final class Orbit {
     @ObservationIgnored var U: Double = 390
     @ObservationIgnored var zoom = 1.0
     @ObservationIgnored var targetZoom = 1.0
+    @ObservationIgnored var camX = 0.0, camY = 0.0, targetCamX = 0.0, targetCamY = 0.0
     @ObservationIgnored var time = 0.0
     @ObservationIgnored var avatarFrames: [String: CGRect] = [:]
     @ObservationIgnored var cardHeight: CGFloat = 0
     @ObservationIgnored private let ticker = FrameTicker()
     @ObservationIgnored private var last: CFTimeInterval?
     @ObservationIgnored private var resCache: [String: Resonance] = [:]
+    @ObservationIgnored private var likeFn: OrbEngine.Likeness = { _, _ in (0, [0, 0, 0, 0, 0]) }
 
     // MARK: Tab orb (bar-local points)
     @ObservationIgnored var barWidth: CGFloat = 0
@@ -122,6 +141,9 @@ final class Orbit {
 
     static let maxHome = 4
     static let maxOrbs = 16
+    /// How many orbs one frame of the field can draw (the age ring and ball pit need many).
+    static let capacity = 110
+    static let rings = [0.5, 0.84]
 
     init(store: Store) {
         self.store = store
@@ -137,6 +159,7 @@ final class Orbit {
             return (Orbit.sim(r.score), shared)
         }
         engine = OrbEngine(like: like)
+        likeFn = like
         engine.add(me, r: Orbit.radius(of: me, isMe: true), anchor: true)
         homeQueue = nearby.map(\.id)
         homeField = Array(homeQueue.prefix(2))
@@ -147,6 +170,8 @@ final class Orbit {
             let h = max(0, (self.size.height > 0 ? self.size.height : end.maxY) - end.minY)
             withAnimation(.easeOut(duration: 0.25)) { self.keyboard = h }
         }
+        let fr = friends
+        closeCircle = Set(fr.enumerated().filter { [1, 4, 7, 10].contains($0.offset) }.map { $0.element.id })
         engine.onTouch = { [weak self] p in
             guard let self else { return }
             let other = p.a.anchor ? p.b.soul : p.a.soul
@@ -212,8 +237,11 @@ final class Orbit {
         let dt = min(0.05, ts - (last ?? ts - 1.0 / 60))
         last = ts
         time += reduceMotion ? dt * 0.3 : dt
-        zoom += (targetZoom - zoom) * (1 - exp(-dt * 3.2))
+        let kz = 1 - exp(-dt * (story != nil ? 1.6 : 3.2))
+        zoom += (targetZoom - zoom) * kz
+        camX += (targetCamX - camX) * kz; camY += (targetCamY - camY) * kz
         engine.wander = reduceMotion ? 0.003 : 0.012
+        story?.tick(dt)
         engine.step(dt)
         stepTabOrb(dt)
         frame &+= 1
@@ -223,12 +251,12 @@ final class Orbit {
 
     func toScreen(_ x: Double, _ y: Double) -> CGPoint {
         let w = Double(size.width), h = Double(size.height)
-        return CGPoint(x: w / 2 + x * U * zoom, y: h / 2 + y * U * zoom)
+        return CGPoint(x: w / 2 + (x - camX) * U * zoom, y: h / 2 + (y - camY) * U * zoom)
     }
     func toWorld(_ p: CGPoint, zoom z: Double? = nil) -> SIMD2<Double> {
         let z = z ?? zoom
         let px = Double(p.x) - Double(size.width) / 2, py = Double(p.y) - Double(size.height) / 2
-        return SIMD2<Double>(px / (U * z), py / (U * z))
+        return SIMD2<Double>(px / (U * z) + camX, py / (U * z) + camY)
     }
     var barTop: CGFloat { size.height - insets.bottom - 10 - 62 }
     var headerBottom: CGFloat {
@@ -254,14 +282,14 @@ final class Orbit {
 
     // MARK: Scenes
 
-    private struct Target { let soul: Soul; let r: Double; var pin: SIMD2<Double>? = nil; var at: SIMD2<Double>? = nil }
+    private struct Target { let soul: Soul; let r: Double; var pin: SIMD2<Double>? = nil; var at: SIMD2<Double>? = nil; var orbit: (a: Double, R: Double, dir: Double)? = nil }
 
     private func scene(_ targets: [Target]) {
         let want = Set(targets.map(\.soul.id))
         for o in engine.orbs where !o.anchor && !want.contains(o.id) { engine.remove(o.id) }
         for t in targets {
             let o = engine.add(t.soul, r: t.r, at: t.at)
-            o.tr = t.r; o.pin = t.pin
+            o.tr = t.r; o.pin = t.pin; o.orbit = t.orbit; o.toward = nil
         }
     }
 
@@ -278,17 +306,33 @@ final class Orbit {
     /// Put the field into the arrangement for the current tab.
     func apply() {
         guard size != .zero, let you = engine.get(me.id) else { return }
-        you.forceBand = nil; you.pin = nil; you.tr = Orbit.radius(of: me, isMe: true)
-        engine.gather = 0.05
-        if attuning { pinProfile(you); return }
+        if attuning || story != nil { return }
+        you.forceBand = nil; you.pin = nil; you.manual = nil; you.grab = nil; you.grabK = 16; you.tr = Orbit.radius(of: me, isMe: true)
+        engine.gather = 0.05; targetCamX = 0; targetCamY = 0
         switch tab {
         case .home:
             targetZoom = 1; setFieldRegion(1)
             scene(homeField.compactMap { soul($0) }.map { Target(soul: $0, r: Orbit.radius(of: $0)) })
         case .friends:
             let z = min(0.56, Double(size.width) / U * 0.5)
-            targetZoom = z; engine.gather = 0.45; setFieldRegion(z)
-            scene(friends.map { Target(soul: $0, r: Orbit.radius(of: $0)) })
+            targetZoom = z; setFieldRegion(z)
+            // two circles you choose: close (2 to 6) inside, everyone else outside. Neighbours on a ring click most.
+            let all = friends
+            let inner = ringOrder(all.filter { closeCircle.contains($0.id) }), outer = ringOrder(all.filter { !closeCircle.contains($0.id) })
+            var ts: [Target] = []
+            for (i, f) in inner.enumerated() { ts.append(Target(soul: f, r: Orbit.radius(of: f), orbit: (a: -.pi / 2 + Double(i) * 2 * .pi / Double(inner.count), R: Orbit.rings[0], dir: 1))) }
+            for (i, f) in outer.enumerated() { ts.append(Target(soul: f, r: Orbit.radius(of: f), orbit: (a: -.pi / 2 + (Double(i) + 0.5) * 2 * .pi / Double(outer.count), R: Orbit.rings[1], dir: -1))) }
+            scene(ts)
+            // what you share leans toward you
+            for o in engine.orbs where !o.anchor && o.alive {
+                let shared = resonanceShared(o.soul)
+                let mx = shared.max() ?? 0
+                var tw = [Double](repeating: 0, count: 5)
+                for (v, k) in shared.enumerated().map({ ($1, $0) }).sorted(by: { $0.0 > $1.0 }).prefix(2) where v > 0.05 {
+                    tw[k] = min(1, 0.45 + 0.5 * v / max(mx, 1e-6))
+                }
+                o.toward = tw
+            }
         case .inbox:
             targetZoom = 1
             pinInbox()
@@ -306,13 +350,49 @@ final class Orbit {
         you.pin = SIMD2(0, toWorld(CGPoint(x: 0, y: cyPx), zoom: 1).y)
         you.forceBand = SIMD2(0, -1)
     }
-    /// Onboarding finished: open the field on Home.
+    /// Onboarding finished: your orb shrinks down into the middle of Friends.
     func finishAttune() {
+        story = nil
+        colMix = 1; layerOverride = nil
+        if let you = engine.get(me.id) { you.manual = nil; you.grab = nil; you.grabK = 16 }
+        engine.like = likeFn
         store.attuned = true
         attuning = false
-        tab = .home
+        tab = .friends
         Resonator.shared.play(.mend)
+        refreshMe()
         apply()
+    }
+    /// Start the onboarding story from the beginning (first launch, or Start over).
+    func startStory() {
+        attuning = true
+        sheet = nil; threadID = nil
+        let st = Story(orbit: self)
+        story = st
+        st.start()
+    }
+    /// For the story: replace your soul and keep the orb where it is.
+    func setMe(_ s: Soul) {
+        store.me = s
+        me = s
+        resCache = [:]
+        engine.replace(s.id, with: s)
+    }
+    var you: Orb? { engine.get(me.id) }
+    private func ringOrder(_ group: [Soul]) -> [Soul] {
+        guard !group.isEmpty else { return [] }
+        var left = group.sorted { resonance(me, $0).score > resonance(me, $1).score }
+        var out = [left.removeFirst()]
+        while !left.isEmpty {
+            let last = out[out.count - 1]
+            left.sort { resonance(last, $0).score > resonance(last, $1).score }
+            out.append(left.removeFirst())
+        }
+        return out
+    }
+    private func resonanceShared(_ s: Soul) -> [Double] {
+        let ea = me.elements, eb = s.elements
+        return Element.allCases.map { min(ea[$0] ?? 0, eb[$0] ?? 0) }
     }
     /// Top of your enlarged orb on Profile and during onboarding: clear of the header's title and subtitle,
     /// leaving room for the bands that fan out above it.
@@ -358,7 +438,7 @@ final class Orbit {
     // MARK: Interactions
 
     func tapOrb(_ o: Orb) {
-        if attuning { return }
+        if attuning || story != nil { return }
         if o.anchor {
             switch tab {
             case .home, .friends: if sheet == .person(o.id) { closeSheet() } else { open(.person(o.id)) }
@@ -468,20 +548,39 @@ final class Orbit {
 
     // MARK: Shader packing
 
-    struct FieldUniforms { var n: Int; var orbs: [Float]; var offs: [Float]; var depth: [Float]; var nb: Int; var beads: [Float] }
+    struct FieldUniforms { var n: Int; var nc: Int; var orbs: [Float]; var offs: [Float]; var depth: [Float]; var nb: Int; var beads: [Float]; var pal: [Float] }
 
     func fieldUniforms() -> FieldUniforms {
-        let N = Orbit.maxOrbs
-        var orbs = [Float](repeating: 0, count: N * 4)
-        var offs = [Float](repeating: 0, count: N * 15)
+        let order = layerOverride ?? engine.layerOrder()
         var depth = [Float](repeating: 0, count: 5)
-        let order = engine.layerOrder()
         for (rank, c) in order.enumerated() { depth[c] = Float(rank) }
         let s = U * zoom
-        let list = Array(engine.orbs.prefix(N))
-        for (i, o) in list.enumerated() {
+        func coloured(_ o: Orb) -> Bool { if let m = o.manual { return m.contains { $0.w > 0.01 } }; return o.prof.contains { $0 > 0 } }
+        var list = engine.orbs.filter(coloured)
+        let nc = list.count
+        list += engine.orbs.filter { !coloured($0) }
+        // goo: anything moving drags a soft tail of its own black behind it
+        var ghosts: [(Double, Double, Double)] = []
+        for o in engine.orbs where o.r > 0.01 {
+            let sp = hypot(o.vx, o.vy)
+            guard sp > 0.06 else { continue }
+            let k = min(0.6, sp * 0.55)
+            ghosts.append((o.x - o.vx / sp * o.r * k, o.y - o.vy / sp * o.r * k, o.r * (0.86 - 0.25 * k)))
+        }
+        let N = min(Orbit.capacity, list.count + ghosts.count)
+        var orbs = [Float](repeating: 0, count: max(1, N) * 4)
+        var offs = [Float](repeating: 0, count: max(1, N) * 15)
+        for (i, o) in list.prefix(N).enumerated() {
             let p = toScreen(o.x, o.y)
             orbs[i * 4] = Float(p.x); orbs[i * 4 + 1] = Float(p.y); orbs[i * 4 + 2] = Float(o.r * s)
+            guard i < nc else { continue }
+            if let m = o.manual {
+                for c in 0..<5 where m[c].w > 0.01 {
+                    let k = (i * 5 + c) * 3
+                    offs[k] = Float(m[c].x * m[c].w * o.r * s); offs[k + 1] = Float(m[c].y * m[c].w * o.r * s); offs[k + 2] = Float(max(0.6, m[c].z))
+                }
+                continue
+            }
             var cum = 0.0
             for c in order where o.has(c) {
                 cum += o.rev[c] * o.amount(c) * 0.12 * o.r
@@ -489,14 +588,20 @@ final class Orbit {
                 offs[k] = Float(o.bd[c].x * cum * s); offs[k + 1] = Float(o.bd[c].y * cum * s); offs[k + 2] = 1
             }
         }
-        let bs = engine.beads(palette: OrbPalette.rgb)
+        var i = min(list.count, N)
+        for g in ghosts where i < N {
+            let p = toScreen(g.0, g.1)
+            orbs[i * 4] = Float(p.x); orbs[i * 4 + 1] = Float(p.y); orbs[i * 4 + 2] = Float(g.2 * s)
+            i += 1
+        }
+        let bs = story != nil ? [] : engine.beads(palette: OrbPalette.rgb)
         var beads = [Float](repeating: 0, count: 8 * 9)
         for (k, b) in bs.enumerated() {
             let p = toScreen(b.x, b.y)
             let v: [Float] = [Float(p.x), Float(p.y), Float(b.intensity), Float(b.seed), Float(b.tx), Float(b.ty), b.color.x, b.color.y, b.color.z]
             for j in 0..<9 { beads[k * 9 + j] = v[j] }
         }
-        return FieldUniforms(n: list.count, orbs: orbs, offs: offs, depth: depth, nb: bs.count, beads: beads)
+        return FieldUniforms(n: N, nc: min(nc, N), orbs: orbs, offs: offs, depth: depth, nb: bs.count, beads: beads, pal: OrbPalette.mixed(colMix))
     }
 
     /// Trail offsets for the tab orb: your energies smear out behind it as it slides.

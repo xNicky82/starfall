@@ -26,7 +26,7 @@ struct AttuneLayer: View {
                     if step > 0 {
                         Button { go(step - 1) } label: {
                             Image(systemName: "chevron.left")
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(.app(15, .semibold))
                                 .foregroundStyle(OrbPalette.ink)
                                 .frame(width: 42, height: 42)
                                 .glassCapsule()
@@ -80,7 +80,7 @@ struct AttuneLayer: View {
         case 0:
             VStack(spacing: 10) {
                 TextField("", text: soul.name, prompt: Text("Your name").foregroundStyle(OrbPalette.muted.opacity(0.6)))
-                    .font(.system(size: 28, weight: .bold)).tracking(-0.4)
+                    .font(.app(28, .bold)).tracking(-0.4)
                     .multilineTextAlignment(.center)
                     .textInputAutocapitalization(.words).autocorrectionDisabled()
                     .submitLabel(.continue)
@@ -101,7 +101,7 @@ struct AttuneLayer: View {
                     let items = Catalog.interests(rootedIn: v.id)
                     if !items.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(v.name).font(.system(size: 13, weight: .semibold)).foregroundStyle(OrbPalette.muted)
+                            Text(v.name).font(.app(13, .semibold)).foregroundStyle(OrbPalette.muted)
                             FlowLayout(spacing: 7) {
                                 ForEach(items) { f in chip(f, on: me.interests[f.id] != nil) { soul.wrappedValue.toggleInterest(f.id) } }
                             }
@@ -139,7 +139,7 @@ struct AttuneLayer: View {
         } label: {
             HStack(spacing: 7) {
                 Circle().fill(on ? OrbPalette.paper : f.element.color).frame(width: 7, height: 7)
-                Text(f.name).font(.system(size: 14.5, weight: .medium))
+                Text(f.name).font(.app(14.5, .medium))
             }
             .foregroundStyle(on ? OrbPalette.paper : OrbPalette.ink)
             .padding(.horizontal, 13).padding(.vertical, 9)
@@ -158,7 +158,7 @@ struct AttuneLayer: View {
             }
             .frame(height: 6)
             Text("\(Int(me.remaining.rounded())) light left")
-                .font(.system(size: 13, weight: .medium)).monospacedDigit().foregroundStyle(OrbPalette.muted)
+                .font(.app(13, .medium)).monospacedDigit().foregroundStyle(OrbPalette.muted)
                 .fixedSize()
         }
         .padding(.bottom, 8)
@@ -207,7 +207,7 @@ struct SlideToEnter: View {
             let p = travel > 0 ? x / travel : 0
             ZStack(alignment: .leading) {
                 Text(label)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.app(15, .semibold))
                     .foregroundStyle(OrbPalette.ink.opacity(0.75))
                     .frame(maxWidth: .infinity)
                     .opacity(1 - Double(p) * 1.8)

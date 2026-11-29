@@ -163,7 +163,38 @@ enum Catalog {
         }
     }
 
-    static let byID: [String: Facet] = Dictionary(uniqueKeysWithValues: (values + interests).map { ($0.id, $0) })
+    // MARK: The five sides — one per colour. Nobody has none of any.
+    static let axisMin = 0.15
+    struct Axis: Identifiable { let element: Element; let name: String; let ints: [(String, [String])]; var id: String { element.rawValue } }
+    static let axes: [Axis] = [
+        Axis(element: .sol, name: "Creativity", ints: [("Music", ["Guitar", "Producing", "Piano"]), ("Drawing", ["Sketching", "Watercolour"]), ("Photography", ["Film photography", "Street photography"]), ("Writing", ["Poetry", "Journaling"]), ("Design", ["Interior design", "Fashion design"]), ("Baking", ["Sourdough"]), ("Dance", ["Salsa", "Hip hop"]), ("Pottery", []), ("Film", ["Horror", "Documentaries"]), ("Painting", ["Oil painting", "Murals"]), ("Theatre", ["Musicals", "Improv"]), ("Thrifting", ["Vintage"]), ("Tattoos", []), ("Video editing", []), ("Knitting", []), ("Architecture", [])]),
+        Axis(element: .tide, name: "Extroversion", ints: [("Partying", ["Clubbing", "House parties"]), ("Singing", ["Karaoke", "Choir"]), ("Concerts", ["Festivals", "Raves"]), ("Hosting dinners", ["Potlucks"]), ("Team sports", ["Soccer", "Basketball", "Volleyball"]), ("Comedy", ["Stand-up"]), ("Networking", []), ("Brunch", []), ("Trivia nights", []), ("Dating", []), ("Bars", ["Cocktails", "Wine bars"]), ("Live sports", ["Hockey games", "Basketball games"]), ("Volunteering", []), ("Group trips", []), ("Pickleball", []), ("Run clubs", [])]),
+        Axis(element: .ember, name: "Adventure", ints: [("Rock climbing", ["Bouldering", "Top rope"]), ("Hiking", ["Backpacking", "Trail running"]), ("Surfing", []), ("Skiing", ["Backcountry", "Snowboarding"]), ("Motorsport", ["Track days", "Karting"]), ("Scuba diving", []), ("Solo travel", ["Hostels", "Road trips"]), ("Skydiving", []), ("Camping", ["Car camping", "Canoe trips"]), ("Mountain biking", []), ("Kayaking", []), ("Street food", []), ("Van life", []), ("Wakeboarding", []), ("Paragliding", []), ("Fishing", ["Ice fishing"])]),
+        Axis(element: .grove, name: "Drive", ints: [("Gym", ["Powerlifting", "CrossFit"]), ("Running", ["Marathons", "5Ks"]), ("Startups", ["Side projects"]), ("Investing", ["Stocks", "Real estate"]), ("Martial arts", ["Boxing", "Jiu-jitsu"]), ("Cycling", ["Road cycling", "Spin"]), ("Chess", []), ("Languages", ["Spanish", "Japanese"]), ("Coding", ["Hardware", "Game dev"]), ("Swimming", []), ("Tennis", []), ("Golf", []), ("Productivity", []), ("Public speaking", []), ("Triathlon", []), ("Cars", ["Detailing"])]),
+        Axis(element: .aether, name: "Depth", ints: [("Reading", ["Sci-fi", "Philosophy", "Fiction"]), ("Meditation", ["Yoga", "Breathwork"]), ("Museums", ["Art galleries"]), ("Podcasts", []), ("Gardening", ["Houseplants"]), ("Astronomy", []), ("Board games", []), ("Tea", []), ("History", []), ("Psychology", []), ("Long walks", []), ("Cooking", ["Fermenting", "Pasta"]), ("Puzzles", ["Crosswords"]), ("Birdwatching", []), ("Jazz", ["Vinyl"]), ("Spirituality", [])]),
+    ]
+    static func axis(_ e: Element) -> Axis? { axes.first { $0.element == e } }
+    /// Every interest the onboarding can offer, as facets (reusing a catalogue interest when the name matches).
+    static let axisInterests: [Facet] = {
+        var out: [Facet] = [], seen = Set(interests.map { $0.name.lowercased() })
+        for ax in axes {
+            let root = values.first { $0.element == ax.element }?.id ?? values[0].id
+            for (n, kids) in ax.ints {
+                for name in [n] + kids where !seen.contains(name.lowercased()) {
+                    seen.insert(name.lowercased())
+                    out.append(Facet(id: slug(name), name: name, element: ax.element, realm: .interest, root: root, line: ax.name))
+                }
+            }
+        }
+        return out
+    }()
+    static func slug(_ name: String) -> String { "x_" + name.lowercased().map { $0.isLetter || $0.isNumber ? String($0) : "_" }.joined() }
+    /// The facet id for an onboarding interest name.
+    static func interestID(named name: String) -> String {
+        interests.first { $0.name.lowercased() == name.lowercased() }?.id ?? slug(name)
+    }
+
+    static let byID: [String: Facet] = Dictionary((values + interests + axisInterests).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
     static func facet(_ id: String) -> Facet? { byID[id] }
     static func interests(rootedIn value: String) -> [Facet] { interests.filter { $0.root == value } }
 

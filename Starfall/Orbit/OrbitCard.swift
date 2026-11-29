@@ -60,17 +60,17 @@ struct PersonCard: View {
                     HStack(alignment: .bottom) {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(nearby ? "Nearby · \(orbit.distance(s))" : "Friend · resonance with you")
-                                .font(.system(size: 13, weight: .medium)).opacity(0.6)
-                            Text(friend ? s.nameAndAge : s.name).font(.system(size: 24, weight: .bold)).tracking(-0.4)
+                                .font(.app(13, .medium)).opacity(0.6)
+                            Text(friend ? s.nameAndAge : s.name).font(.display(24)).tracking(-0.2)
                         }
                         Spacer()
                         VStack(alignment: .trailing, spacing: 4) {
                             HStack(alignment: .top, spacing: 1) {
-                                Text("\(orbit.pct(s))").font(.system(size: 42, weight: .semibold)).tracking(-1.4)
-                                Text("%").font(.system(size: 17, weight: .semibold)).padding(.top, 3)
+                                Text("\(orbit.pct(s))").font(.app(42, .semibold)).tracking(-1.4)
+                                Text("%").font(.app(17, .semibold)).padding(.top, 3)
                             }
                             .monospacedDigit()
-                            Text(r.meeting.rawValue.capitalized).font(.system(size: 12, weight: .semibold)).opacity(0.6)
+                            Text(r.meeting.rawValue.capitalized).font(.app(12, .semibold)).opacity(0.6)
                         }
                     }
                     if friend { CardFacts(basics: s.basics) }
@@ -80,15 +80,15 @@ struct PersonCard: View {
                         EnergyBar(weights: s.elements, thin: true)
                         HStack(spacing: 14) {
                             ForEach(Array(s.aura.prefix(3).enumerated()), id: \.offset) { _, item in
-                                Text("\(item.0.name) ").font(.system(size: 14))
-                                    + Text("\(Int((item.1 * 100).rounded()))%").font(.system(size: 14)).foregroundColor(OrbPalette.paper.opacity(0.6))
+                                Text("\(item.0.name) ").font(.app(14))
+                                    + Text("\(Int((item.1 * 100).rounded()))%").font(.app(14)).foregroundColor(OrbPalette.paper.opacity(0.6))
                             }
                         }
                     }
                     group("Shared · \(shared.count + values.count)") {
                         if shared.isEmpty && values.isEmpty {
                             Text("Nothing in common yet, so \(s.name) keeps a gap and the edge stays dark.")
-                                .font(.system(size: 14)).opacity(0.6)
+                                .font(.app(14)).opacity(0.6)
                         } else {
                             FlowLayout {
                                 ForEach(shared) { OrbChip(text: $0.name, color: $0.element.color) }
@@ -100,7 +100,7 @@ struct PersonCard: View {
                         group("Specifically") {
                             VStack(alignment: .leading, spacing: 6) {
                                 ForEach(Array(r.sharedSpecifics.prefix(4).enumerated()), id: \.offset) { _, sp in
-                                    Text(specificLine(sp.interest, sp.name, me, s)).font(.system(size: 14))
+                                    Text(specificLine(sp.interest, sp.name, me, s)).font(.app(14))
                                 }
                             }
                         }
@@ -114,16 +114,16 @@ struct PersonCard: View {
                         group("\(s.name) with the others here") {
                             FlowLayout(spacing: 14) {
                                 ForEach(Array(here.enumerated()), id: \.offset) { _, item in
-                                    Text("\(item.0.name) ").font(.system(size: 14))
-                                        + Text("\(Int((item.1 * 100).rounded()))%").font(.system(size: 14)).foregroundColor(OrbPalette.paper.opacity(0.6))
+                                    Text("\(item.0.name) ").font(.app(14))
+                                        + Text("\(Int((item.1 * 100).rounded()))%").font(.app(14)).foregroundColor(OrbPalette.paper.opacity(0.6))
                                 }
                             }
                         }
                     }
                     if let n = neverMet {
                         group("Never met, would click") {
-                            Text("\(n.name) ").font(.system(size: 14))
-                                + Text("\(Int((orbit.resonance(s, n).score * 100).rounded()))%").font(.system(size: 14)).foregroundColor(OrbPalette.paper.opacity(0.6))
+                            Text("\(n.name) ").font(.app(14))
+                                + Text("\(Int((orbit.resonance(s, n).score * 100).rounded()))%").font(.app(14)).foregroundColor(OrbPalette.paper.opacity(0.6))
                         }
                     }
                     HStack(spacing: 8) {
@@ -186,8 +186,8 @@ struct SelfCard: View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("You · how friends see you").font(.system(size: 13, weight: .medium)).opacity(0.6)
-                    Text(me.nameAndAge).font(.system(size: 24, weight: .bold)).tracking(-0.4)
+                    Text("You · how friends see you").font(.app(13, .medium)).opacity(0.6)
+                    Text(me.nameAndAge).font(.display(24)).tracking(-0.2)
                 }
                 CardFacts(basics: me.basics)
                 EnergyBar(weights: me.elements)
@@ -233,17 +233,17 @@ struct ReadCard: View {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .bottom) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Circle read · \(fr.count) friends").font(.system(size: 13, weight: .medium)).opacity(0.6)
-                        Text("Everyone").font(.system(size: 24, weight: .bold)).tracking(-0.4)
+                        Text("Circle read · \(fr.count) friends").font(.app(13, .medium)).opacity(0.6)
+                        Text("Everyone").font(.app(24, .bold)).tracking(-0.4)
                     }
                     Spacer()
                     HStack(alignment: .top, spacing: 1) {
-                        Text("\(Int((cohesion * 100).rounded()))").font(.system(size: 42, weight: .semibold)).tracking(-1.4)
-                        Text("%").font(.system(size: 17, weight: .semibold)).padding(.top, 3)
+                        Text("\(Int((cohesion * 100).rounded()))").font(.app(42, .semibold)).tracking(-1.4)
+                        Text("%").font(.app(17, .semibold)).padding(.top, 3)
                     }
                     .monospacedDigit()
                 }
-                Text("Average resonance across every pairing.").font(.system(size: 14)).opacity(0.6)
+                Text("Average resonance across every pairing.").font(.app(14)).opacity(0.6)
                 if !strangers.isEmpty {
                     group("Never met, would click") {
                         VStack(spacing: 8) {
@@ -276,11 +276,11 @@ struct ReadCard: View {
     private func row(_ title: String, _ score: Double, _ note: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(title).font(.system(size: 15, weight: .semibold))
+                Text(title).font(.app(15, .semibold))
                 Spacer()
-                Text("\(Int((score * 100).rounded()))%").font(.system(size: 15, weight: .semibold)).monospacedDigit()
+                Text("\(Int((score * 100).rounded()))%").font(.app(15, .semibold)).monospacedDigit()
             }
-            Text(note).font(.system(size: 13.5)).opacity(0.6).fixedSize(horizontal: false, vertical: true)
+            Text(note).font(.app(13.5)).opacity(0.6).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
         .background(OrbPalette.ink2, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -291,13 +291,13 @@ struct ReadCard: View {
 
 private func group<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
     VStack(alignment: .leading, spacing: 8) {
-        Text(title).font(.system(size: 13, weight: .semibold)).opacity(0.6)
+        Text(title).font(.app(13, .semibold)).opacity(0.6)
         content()
     }
 }
 private func ghost(_ title: String, _ action: @escaping () -> Void) -> some View {
     Button(action: action) {
-        Text(title).font(.system(size: 14, weight: .semibold))
+        Text(title).font(.app(14, .semibold))
             .padding(.horizontal, 15).padding(.vertical, 11)
             .overlay(Capsule().strokeBorder(OrbPalette.paper.opacity(0.22), lineWidth: 1))
     }
@@ -305,7 +305,7 @@ private func ghost(_ title: String, _ action: @escaping () -> Void) -> some View
 }
 private func solid(_ title: String, _ action: @escaping () -> Void) -> some View {
     Button(action: action) {
-        Text(title).font(.system(size: 14, weight: .semibold))
+        Text(title).font(.app(14, .semibold))
             .foregroundStyle(OrbPalette.ink)
             .padding(.horizontal, 16).padding(.vertical, 11)
             .background(OrbPalette.paper, in: Capsule())
@@ -325,7 +325,7 @@ struct OrbChip: View {
                 .fill(dim ? Color.clear : color)
                 .overlay(Circle().strokeBorder(dim ? OrbPalette.paper.opacity(0.6) : .clear, lineWidth: 1))
                 .frame(width: 7, height: 7)
-            Text(text).font(.system(size: 13.5, weight: .medium))
+            Text(text).font(.app(13.5, .medium))
         }
         .foregroundStyle(light ? OrbPalette.ink : (dim ? OrbPalette.paper.opacity(0.6) : OrbPalette.paper))
         .padding(.leading, 10).padding(.trailing, 12).padding(.vertical, 8)

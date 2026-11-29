@@ -20,6 +20,10 @@ struct Soul: Codable, Identifiable, Hashable {
     var modes: [String: Engagement]?
     /// Age, sex, location, education. Optional so older saves still load.
     var basics: Basics?
+    /// The five sides of you, one per colour, 0.15…1. When set, they replace the eleven spectrums.
+    var axes: [String: Double]?
+    /// The name as typed; `name` is the first name.
+    var fullName: String?
 }
 
 struct Basics: Codable, Hashable {
@@ -130,7 +134,7 @@ extension Soul {
             interests[id] = nil; ascended.remove(id)
             picks?[id] = nil; modes?[id] = nil
         } else {
-            interests[id] = min(6, remaining)
+            interests[id] = 6
         }
     }
     func canAscend(_ id: String) -> Bool { !ascended.contains(id) && interestWeight(id) >= Soul.interestCeiling - 0.01 }
@@ -197,6 +201,12 @@ extension Soul {
 
     /// Your nature as colour: each spectrum's poles belong to energies, weighted by where you sit. Sums to 1.
     var nature: [Element: Double] {
+        if let ax = axes, !ax.isEmpty {
+            var e: [Element: Double] = [:]
+            for el in Element.allCases { e[el] = max(Catalog.axisMin, ax[el.rawValue] ?? 0.5) }
+            let total = e.values.reduce(0, +)
+            return e.mapValues { $0 / total }
+        }
         var e: [Element: Double] = [:]
         for p in Catalog.traits {
             let t = trait(p.id)

@@ -15,7 +15,7 @@ struct ProfileLayer: View {
                 OrbitHeader(orbit: orbit, title: "Profile", subtitle: "How you show up to others") {
                     Button { orbit.showDetails = true } label: {
                         Text(store.photo == nil ? "Add photo" : "Photo")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.app(15, .semibold))
                             .foregroundStyle(OrbPalette.ink)
                             .padding(.horizontal, 16).padding(.vertical, 10)
                             .glassCapsule()
@@ -67,7 +67,7 @@ struct ProfileLayer: View {
                 ForEach(Array(els.enumerated()), id: \.offset) { _, item in
                     let e = item.0, w = item.1
                     HStack(spacing: 12) {
-                        Text(e.name).font(.system(size: 14, weight: .medium)).frame(width: 64, alignment: .leading)
+                        Text(e.name).font(.app(14, .medium)).frame(width: 64, alignment: .leading)
                         GeometryReader { g in
                             ZStack(alignment: .leading) {
                                 Capsule().fill(OrbPalette.ink.opacity(0.07))
@@ -75,7 +75,7 @@ struct ProfileLayer: View {
                             }
                         }
                         .frame(height: 6)
-                        Text("\(Int((w * 100).rounded()))%").font(.system(size: 13)).monospacedDigit()
+                        Text("\(Int((w * 100).rounded()))%").font(.app(13)).monospacedDigit()
                             .foregroundStyle(OrbPalette.muted).frame(width: 36, alignment: .trailing)
                     }
                 }
@@ -96,7 +96,7 @@ struct ProfileLayer: View {
                 }
                 Button { adding = true } label: {
                     Label("Add interests", systemImage: "plus")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.app(15, .semibold))
                         .frame(maxWidth: .infinity).padding(.vertical, 13)
                         .background(Color.white.opacity(0.55), in: Capsule())
                 }
@@ -119,8 +119,8 @@ struct ProfileLayer: View {
     private func section<C: View>(_ title: String, _ note: String, @ViewBuilder _ content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 20, weight: .bold)).tracking(-0.3)
-                Text(note).font(.system(size: 14)).foregroundStyle(OrbPalette.muted).fixedSize(horizontal: false, vertical: true)
+                Text(title).font(.display(20)).tracking(-0.2)
+                Text(note).font(.app(14)).foregroundStyle(OrbPalette.muted).fixedSize(horizontal: false, vertical: true)
             }
             content()
         }
@@ -141,7 +141,7 @@ struct NatureSlider: View {
                 Text(polarity.left).font(.system(size: 15, weight: value < -0.12 ? .semibold : .regular))
                     .foregroundStyle(value < -0.12 ? OrbPalette.ink : OrbPalette.muted)
                 Spacer()
-                Text(reading).font(.system(size: 12, weight: .medium)).foregroundStyle(OrbPalette.muted)
+                Text(reading).font(.app(12, .medium)).foregroundStyle(OrbPalette.muted)
                 Spacer()
                 Text(polarity.right).font(.system(size: 15, weight: value > 0.12 ? .semibold : .regular))
                     .foregroundStyle(value > 0.12 ? OrbPalette.ink : OrbPalette.muted)
@@ -216,13 +216,13 @@ struct InterestCard: View {
             HStack(spacing: 10) {
                 Circle().fill(facet.element.color).frame(width: 10, height: 10)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(facet.name).font(.system(size: 16, weight: .semibold))
+                    Text(facet.name).font(.app(16, .semibold))
                     Text(subtitle(picked: picked, eng: eng, ascended: ascended))
-                        .font(.system(size: 13)).foregroundStyle(OrbPalette.muted).lineLimit(1)
+                        .font(.app(13)).foregroundStyle(OrbPalette.muted).lineLimit(1)
                 }
                 Spacer(minLength: 4)
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.app(13, .semibold))
                     .foregroundStyle(OrbPalette.muted)
                     .rotationEffect(.degrees(open ? 180 : 0))
             }
@@ -241,7 +241,7 @@ struct InterestCard: View {
                                 let on = eng.mode == m
                                 Button { soul.setEngagement(id, on && !eng.assumed ? nil : m) } label: {
                                     Text(Catalog.engagementWord(id, m) ?? m.rawValue.capitalized)
-                                        .font(.system(size: 13.5, weight: .semibold))
+                                        .font(.app(13.5, .semibold))
                                         .foregroundStyle(on ? OrbPalette.paper : OrbPalette.ink)
                                         .padding(.horizontal, 12).padding(.vertical, 8)
                                         .background(on ? OrbPalette.ink.opacity(eng.assumed ? 0.45 : 1) : Color.white.opacity(0.6), in: Capsule())
@@ -251,7 +251,7 @@ struct InterestCard: View {
                         }
                         if eng.assumed {
                             Text("Assumed from where you sit on Observe to Partake. Tap one to say for sure.")
-                                .font(.system(size: 12.5)).foregroundStyle(OrbPalette.muted).fixedSize(horizontal: false, vertical: true)
+                                .font(.app(12.5)).foregroundStyle(OrbPalette.muted).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
@@ -260,7 +260,7 @@ struct InterestCard: View {
                         ForEach(options, id: \.self) { n in
                             let on = picked.contains(n)
                             Button { soul.toggleSpecific(id, n) } label: {
-                                Text(n).font(.system(size: 13.5, weight: .medium))
+                                Text(n).font(.app(13.5, .medium))
                                     .foregroundStyle(on ? OrbPalette.paper : OrbPalette.ink)
                                     .padding(.horizontal, 12).padding(.vertical, 8)
                                     .background(on ? facet.element.color : Color.white.opacity(0.6), in: Capsule())
@@ -278,7 +278,7 @@ struct InterestCard: View {
                     Spacer()
                     Button("Remove", role: .destructive) { soul.toggleInterest(id) }
                 }
-                .font(.system(size: 14, weight: .semibold))
+                .font(.app(14, .semibold))
             }
         }
         .padding(14)
@@ -341,8 +341,8 @@ struct ValueBar: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Circle().fill(facet.element.color).frame(width: 8, height: 8)
-                Text(facet.name).font(.system(size: 15, weight: .medium))
-                Text(facet.line).font(.system(size: 13)).foregroundStyle(OrbPalette.muted).lineLimit(1)
+                Text(facet.name).font(.app(15, .medium))
+                Text(facet.line).font(.app(13)).foregroundStyle(OrbPalette.muted).lineLimit(1)
                 Spacer()
             }
             LightBar(value: direct, ceiling: Soul.valueCeiling, limit: limit, color: facet.element.color, under: under, onChange: onChange)
@@ -383,7 +383,7 @@ struct AddInterestsSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Text("\(Int(soul.remaining.rounded())) light left").font(.system(size: 13)).foregroundStyle(OrbPalette.muted)
+                    Text("\(Int(soul.remaining.rounded())) light left").font(.app(13)).foregroundStyle(OrbPalette.muted)
                 }
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }

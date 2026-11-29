@@ -91,6 +91,8 @@ final class Orbit {
     var sheet: OrbitSheet?
     var threadID: UUID?
     var threads: [OrbThread] = []
+    /// Notes to yourself: always the first row of the Inbox, your own orb as its avatar.
+    var notes = OrbThread(title: "You", members: [], time: "", unread: false, msgs: [OrbMessage(from: nil, text: "Pick up film from the lab")])
     var homeField: [UUID] = []
     var homeQueue: [UUID] = []
     var toast: String?
@@ -103,6 +105,9 @@ final class Orbit {
     @ObservationIgnored var pickPhoto = false
     @ObservationIgnored var profileScroll: CGFloat = 0
     @ObservationIgnored private var profilePin = 0.0
+    /// Profile, once your orb has landed: the page draws it inside the scroll view (a real page),
+    /// and the field stops drawing it. The field orb waits underneath, invisible, to fly out from there.
+    @ObservationIgnored private(set) var profileSolo = false
     /// Onboarding: your orb is made in the field, before any tab exists.
     var attuning = false
     /// The onboarding story while it runs.
@@ -250,6 +255,7 @@ final class Orbit {
         engine.wander = reduceMotion ? 0.003 : 0.012
         story?.tick(dt)
         engine.step(dt)
+        updateProfileSolo()
         stepTabOrb(dt)
         frame &+= 1
     }
@@ -304,6 +310,7 @@ final class Orbit {
         guard size != .zero else { tab = t; return }
         if t == tab && t == .inbox && threadID != nil { threadID = nil }
         if t != tab { Resonator.shared.play(.snap) }
+        if t != .profile { profileSolo = false }
         sheet = nil
         if t != .inbox { threadID = nil }
         tab = t
@@ -351,18 +358,44 @@ final class Orbit {
     private func pinProfile(_ you: Orb) {
         targetZoom = 1
         scene([])
-        let rPx = min(86, Orbit.radius(of: me, isMe: true) * 1.35 * U)
+        let rPx = Double(profileOrbRadius)
         let cyPx = orbTop + rPx
         you.tr = rPx / U
         profilePin = toWorld(CGPoint(x: 0, y: cyPx), zoom: 1).y
         you.pin = SIMD2(0, profilePin - Double(profileScroll) / U)
         you.forceBand = SIMD2(0, -1)
     }
-    /// Profile scrolled: your orb rides along with the page.
+    /// Profile scrolled: the page carries the orb; the hidden field orb follows exactly, so leaving Profile flies from where you see it.
     func setProfileScroll(_ y: CGFloat) {
         profileScroll = max(0, y)
         guard tab == .profile, story == nil, let you = engine.get(me.id), you.pin != nil else { return }
         you.pin = SIMD2(0, profilePin - Double(profileScroll) / U)
+        if profileSolo, let p = you.pin { you.x = p.x; you.y = p.y; you.vx = 0; you.vy = 0 }
+    }
+    /// Hand your orb from the field to the page once it has settled on Profile.
+    private func updateProfileSolo() {
+        guard tab == .profile, story == nil, !attuning, size != .zero, let you = engine.get(me.id), let p = you.pin else {
+            profileSolo = false; return
+        }
+        if !profileSolo, hypot(you.x - p.x, you.y - p.y) * U < 0.8, abs(you.r - you.tr) * U < 0.8, hypot(you.vx, you.vy) * U < 4 {
+            profileSolo = true
+        }
+        if profileSolo { you.x = p.x; you.y = p.y; you.vx = 0; you.vy = 0 }
+    }
+    /// Your orb as the field would draw it, centred at `c` in a view's own points (Profile page, your card).
+    func youSnap(center c: CGPoint) -> (orbs: [Float], offs: [Float], depth: [Float]) {
+        let order = engine.layerOrder()
+        var depth = [Float](repeating: 0, count: 5)
+        for (rank, k) in order.enumerated() { depth[k] = Float(rank) }
+        guard let o = engine.get(me.id) else { return ([Float(c.x), Float(c.y), 0, 0], [Float](repeating: 0, count: 15), depth) }
+        let s = U
+        var offs = [Float](repeating: 0, count: 15)
+        var cum = 0.0
+        for k in order where o.has(k) {
+            cum += o.rev[k] * o.amount(k) * 0.12 * o.r
+            offs[k * 3] = Float(o.bd[k].x * cum * s); offs[k * 3 + 1] = Float(o.bd[k].y * cum * s); offs[k * 3 + 2] = 1
+        }
+        return ([Float(c.x), Float(c.y), Float(o.r * s), 0], offs, depth)
     }
     /// Onboarding finished: your orb shrinks down into the middle of Friends.
     func finishAttune() {
@@ -411,6 +444,8 @@ final class Orbit {
     /// Top of your enlarged orb on Profile and during onboarding: clear of the header's title and subtitle,
     /// leaving room for the bands that fan out above it.
     var orbTop: CGFloat { insets.top + 110 }
+    /// Radius of your enlarged orb on Profile, in points.
+    var profileOrbRadius: CGFloat { CGFloat(min(86, Orbit.radius(of: me, isMe: true) * 1.35 * U)) }
     var profilePanelTop: CGFloat {
         let rPx = min(86, Orbit.radius(of: me, isMe: true) * 1.35 * U)
         return orbTop + rPx * 2 + 26
@@ -420,25 +455,55 @@ final class Orbit {
     func pinInbox() {
         guard tab == .inbox, let you = engine.get(me.id) else { return }
         var targets: [Target] = []
-        var slots: [(OrbThread, String)] = []
-        if let id = threadID, let t = threads.first(where: { $0.id == id }) {
-            slots = [(t, "header")]
+        func place(_ p: CGPoint, _ r: Double) { you.tr = r / U; you.pin = toWorld(p, zoom: 1) }
+        if let id = threadID, let t = thread(id) {
+            // in a conversation you sit in the cluster with everyone in it
+            if let f = avatarFrames["header"] {
+                let L = Orbit.cluster(min(4, t.members.count + 1))
+                place(CGPoint(x: f.midX + L.pts[0].x, y: f.midY + L.pts[0].y), L.r)
+                for (i, id) in t.members.prefix(3).enumerated() {
+                    guard let s = soul(id) else { continue }
+                    let o = L.pts[i + 1]
+                    targets.append(Target(soul: s, r: L.r / U, pin: toWorld(CGPoint(x: f.midX + o.x, y: f.midY + o.y), zoom: 1)))
+                }
+            }
         } else {
-            for t in threads.prefix(5) { slots.append((t, t.id.uuidString)) }
-        }
-        for (t, key) in slots {
-            guard let f = avatarFrames[key] else { continue }
-            let L = Orbit.cluster(t.members.count)
-            for (i, id) in t.members.prefix(4).enumerated() {
-                guard !targets.contains(where: { $0.soul.id == id }), let s = soul(id) else { continue }
-                let o = L.pts[i]
-                let w = toWorld(CGPoint(x: f.midX + o.x, y: f.midY + o.y), zoom: 1)
-                targets.append(Target(soul: s, r: L.r / U, pin: w))
+            if let f = avatarFrames[notes.id.uuidString] { place(CGPoint(x: f.midX, y: f.midY), 26) }
+            for t in threads.prefix(5) {
+                guard let f = avatarFrames[t.id.uuidString] else { continue }
+                let L = Orbit.cluster(t.members.count)
+                for (i, id) in t.members.prefix(4).enumerated() {
+                    guard !targets.contains(where: { $0.soul.id == id }), let s = soul(id) else { continue }
+                    let o = L.pts[i]
+                    targets.append(Target(soul: s, r: L.r / U, pin: toWorld(CGPoint(x: f.midX + o.x, y: f.midY + o.y), zoom: 1)))
+                }
             }
         }
         scene(targets)
-        you.tr = 22 / U
-        you.pin = toWorld(CGPoint(x: size.width - 16 - 24, y: insets.top + 34), zoom: 1)
+    }
+    func thread(_ id: UUID) -> OrbThread? { id == notes.id ? notes : threads.first { $0.id == id } }
+    /// Hold two orbs on a card: a group thread with both of them, and a warm opener.
+    func introduce(_ a: UUID, _ b: UUID) {
+        guard let sa = soul(a), let sb = soul(b) else { return }
+        let t: OrbThread
+        if let i = threads.firstIndex(where: { Set($0.members) == Set([a, b]) }) {
+            t = threads.remove(at: i)
+        } else {
+            let common = resonance(sa, sb).sharedInterests.compactMap { Catalog.facet($0)?.name.lowercased() }.first
+            let hello = "\(sa.name), meet \(sb.name). \(sb.name), meet \(sa.name)." + (common.map { " You both love \($0)." } ?? "")
+            t = OrbThread(title: "\(sa.name) + \(sb.name)", members: [a, b], time: "now", unread: false, msgs: [OrbMessage(from: nil, text: hello)])
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) { [weak self] in
+                guard let self, let i = self.threads.firstIndex(where: { $0.id == t.id }) else { return }
+                self.threads[i].msgs.append(OrbMessage(from: b, text: "Hey \(sa.name), nice to meet you"))
+                self.threads[i].unread = self.threadID != t.id
+            }
+        }
+        threads.insert(t, at: 0)
+        threads = Array(threads.prefix(5))
+        sheet = nil
+        show("Introduced \(sa.name) and \(sb.name)")
+        select(.inbox)
+        openThread(t.id)
     }
     static func cluster(_ n: Int) -> (r: Double, pts: [CGPoint]) {
         switch n {
@@ -526,7 +591,9 @@ final class Orbit {
     func closeThread() { threadID = nil; pinInbox() }
     func send(_ text: String) {
         let v = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !v.isEmpty, let id = threadID, let i = threads.firstIndex(where: { $0.id == id }) else { return }
+        guard !v.isEmpty, let id = threadID else { return }
+        if id == notes.id { notes.msgs.append(OrbMessage(from: nil, text: v)); Resonator.shared.play(.tick); return }
+        guard let i = threads.firstIndex(where: { $0.id == id }) else { return }
         var t = threads.remove(at: i)
         t.msgs.append(OrbMessage(from: nil, text: v)); t.time = "now"
         threads.insert(t, at: 0)
@@ -570,12 +637,14 @@ final class Orbit {
         for (rank, c) in order.enumerated() { depth[c] = Float(rank) }
         let s = U * zoom
         func coloured(_ o: Orb) -> Bool { if let m = o.manual { return m.contains { $0.w > 0.01 } }; return o.prof.contains { $0 > 0 } }
-        var list = engine.orbs.filter(coloured)
+        let hidden: UUID? = profileSolo ? me.id : nil
+        let live = engine.orbs.filter { $0.id != hidden }
+        var list = live.filter(coloured)
         let nc = list.count
-        list += engine.orbs.filter { !coloured($0) }
+        list += live.filter { !coloured($0) }
         // goo: anything moving drags a soft tail of its own black behind it
         var ghosts: [(Double, Double, Double)] = []
-        for o in engine.orbs where o.r > 0.01 {
+        for o in live where o.r > 0.01 {
             let sp = hypot(o.vx, o.vy)
             guard sp > 0.06 else { continue }
             let k = min(0.6, sp * 0.55)

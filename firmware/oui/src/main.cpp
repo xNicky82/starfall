@@ -216,6 +216,7 @@ class ServerCallbacks : public NimBLEServerCallbacks {
 class OwnerCallbacks : public NimBLECharacteristicCallbacks {
   void onWrite(NimBLECharacteristic *c, NimBLEConnInfo &info) override {
     NimBLEAttValue v = c->getValue();
+    Serial.printf("[oui] owner write, %d bytes\n", (int)v.size());
     if (v.size() != 8) return;
     const uint8_t *t = v.data();
     if (tokenIsZero(t)) {               // the owner asks to be forgotten
@@ -326,6 +327,12 @@ void setup() {
   chrInfo = svc->createCharacteristic(INFO_UUID, NIMBLE_PROPERTY::READ);
   updateInfo();
   svc->start();
+  // Start the GATT server now, before any scanning. NimBLE can't (re)build its service table while a
+  // scan is running, and if that happens the phone connects to a board with no OUI service on it.
+  server->start();
+  advDirty = false;
+  startAdvertising();
+  Serial.printf("[oui] gatt ready, owner %s\n", hasOwner ? "set" : "empty");
 
   NimBLEScan *scan = NimBLEDevice::getScan();
   scan->setScanCallbacks(&scanCallbacks, true);
@@ -333,7 +340,7 @@ void setup() {
   scan->setInterval(160);
   scan->setWindow(60);       // listen about a third of the time: leaves room for the phone link
   scan->setMaxResults(0);    // don't keep results, the callback handles each one
-  scan->start(0, false, true);
+  // listening for other OUIs starts a moment later, once the server and advertising have settled
 
   Serial.printf("[oui] %s ready at %s, %s\n", deviceName, NimBLEDevice::getAddress().toString().c_str(),
                 hasOwner ? "paired" : "waiting to pair");
@@ -341,6 +348,19 @@ void setup() {
 
 void loop() {
   uint32_t now = millis();
+
+  static bool scanning = false;
+  if (!scanning && now > 1500) { scanning = NimBLEDevice::getScan()->start(0, false, true); }
+
+  // serial console: s = status, f = forget owner, r = restart
+  while (Serial.available()) {
+    char c = Serial.read();
+    if (c == 's') Serial.printf("[oui] %s owner:%s phone:%s claimed:%s nearby:%d\n", deviceName, hasOwner ? "yes" : "no",
+                                phoneConnected ? "yes" : "no", claimed ? "yes" : "no",
+                                [] { int n = 0; for (int i = 0; i < MAX_SEEN; i++) if (seen[i].used && millis() - seen[i].heard < 30000) n++; return n; }());
+    if (c == 'f') { forgetOwner(); updateInfo(); }
+    if (c == 'r') ESP.restart();
+  }
 
   if (advDirty) { advDirty = false; startAdvertising(); }
 

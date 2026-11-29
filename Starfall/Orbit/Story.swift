@@ -122,20 +122,31 @@ final class Story {
     func cancel() { task?.cancel() }
 
     @MainActor private func run() async {
+        // Screenshot hook: `-storyStage N` starts the story at scene N with sensible answers filled in.
+        let from = UserDefaults.standard.string(forKey: "storyStage").flatMap(Int.init) ?? 0
+        if from > 1 { me.name = "Nick"; me.fullName = "Nick" }
+        if from > 2 { var b = me.basics ?? Basics(); b.age = 25; me.basics = b }
+        if from > 3 { me.basics?.sex = "Man" }
+        if from > 4 { me.basics?.status = .working; orbit.colMix = 1; you?.tr = heroR }
+        if from > 5 { for (j, ax) in Catalog.axes.enumerated() { arm(ax.element.index, Story.starAngle(j), armLen(0.5)) } }
         do {
-            index = 0; try await sOrb()
-            index = 1; try await sName()
-            index = 2; try await sAge()
+            if from <= 0 { index = 0; try await sOrb() }
+            if from <= 1 { index = 1; try await sName() }
+            if from <= 2 { index = 2; try await sAge() }
+            if from <= 3 {
             index = 3
             let sexes: [(value: String, label: String, symbol: String?, sex: String?)] = [("Man", "Male", nil, "male"), ("Woman", "Female", nil, "female")]
             let sex = try await choose(sexes, [(-0.19, 0), (0.19, 0)], r: 0.1, caption: nil)
             var b = me.basics ?? Basics(); b.sex = sex; me.basics = b
+            }
+            if from <= 4 {
             index = 4
             let st = try await choose(Basics.Status.allCases.map { (value: $0.rawValue, label: $0.title, symbol: Optional($0.symbol), sex: String?.none) },
                                       [(-0.16, -0.17), (0.16, -0.17), (-0.16, 0.19), (0.16, 0.19)], r: 0.085, caption: "What are you up to?")
             me.basics?.status = Basics.Status(rawValue: st)
-            index = 5; try await sColours()
-            index = 6; try await sKnow()
+            }
+            if from <= 5 { index = 5; try await sColours() }
+            if from <= 6 { index = 6; try await sKnow() }
             index = 7; try await sContacts()
             finish()
         } catch {}

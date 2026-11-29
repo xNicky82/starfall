@@ -229,13 +229,13 @@ struct OrbitHeader<Trailing: View>: View {
     var body: some View {
         HStack(alignment: .bottom, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.display(32)).tracking(-0.3)
+                Text(title).font(.display(34)).tracking(-0.3)
             }
             Spacer(minLength: 0)
             trailing()
         }
         .foregroundStyle(OrbPalette.ink)
-        .padding(.top, orbit.insets.top + 6)
+        .padding(.top, orbit.insets.top + 18)
         .padding(.leading, max(16, orbit.insets.leading))
         .padding(.trailing, max(16, orbit.insets.trailing))
         .frame(width: orbit.size.width, alignment: .leading)

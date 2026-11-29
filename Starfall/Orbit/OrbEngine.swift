@@ -59,6 +59,8 @@ final class Orb {
     // onboarding tags
     var letter: Character?
     var letterIndex = 0
+    /// How quickly the radius follows its target (1 = normal; small = a gentle fade in).
+    var growK = 1.0
     var inRow = false
     var choice: String?
     var bankOrb = false
@@ -256,7 +258,7 @@ final class OrbEngine {
     private func sub(_ h: Double) {
         let R = rect
         for o in orbs {
-            o.rv += ((o.tr - o.r) * 90 - o.rv * 13) * h
+            o.rv += ((o.tr - o.r) * 90 * o.growK - o.rv * 13 * sqrt(o.growK)) * h
             o.r = max(0, o.r + o.rv * h)
             let base = max(o.tr, o.r, 0.05)
             o.m = max(0.35, pow(base / 0.12, 2))
@@ -310,6 +312,11 @@ final class OrbEngine {
             if d < range && springy {
                 let g = d - rest
                 f = max(-sum, min(sum, g)) * (g > 0 ? 0.3 + 1.1 * sim : 1.6)
+            } else if a.pit && b.pit && d < sum * 1.5 && !a.fly && !b.fly {
+                // pit balls that touch lean into each other a little (the goo you see on Friends),
+                // but only at short range, so their own drifting spots always pull them apart again
+                let g = d - sum * 0.9
+                f = max(-sum * 0.3, min(sum * 0.3, g)) * 1.1
             }
             let core = sum * 0.8 // personal space: you are still yourself
             if d < core { f -= (core - d) * ((a.grab != nil || b.grab != nil) ? 30 : 16) }

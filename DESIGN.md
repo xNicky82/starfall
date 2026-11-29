@@ -14,7 +14,7 @@ Starfall is one living field of orbs. Nothing navigates. Tabs, sheets and onboar
 ## 2. Look
 - **Ground** `#D7D7D5` with the micro dot grid. Sheets sit on `#EDEDEB`. Cards on the ground are white at 70%. Person cards are ink `#0A0A0C` with paper text `#F5F5F3`.
 - **Colour belongs to people.** The five energies (ember, tide, grove, sol, aether) only ever appear as someone's colours: orb bands, chips, interest dots, bars. UI chrome is ink, paper and grey. The one exception is `Element.ember` for a destructive action and `Element.tide` for an unread dot.
-- **Type.** Nanum Myeongjo Bold (`Font.display`) for titles, names and thread titles. Albert Sans (`Font.app`) for everything else. Never `.system` fonts and never SF Pro in visible text. The type scale is 32 page titles, 24 card names, 20 section titles, 17 sheet titles, 16 body and rows, 15 secondary, 13 labels and section headers. Stay on it.
+- **Type.** Nanum Myeongjo Bold (`Font.display`) for titles, names and thread titles. Albert Sans (`Font.app`) for everything else. Never `.system` fonts and never SF Pro in visible text. The type scale is 34 page titles, 24 card names, 20 section titles, 17 sheet titles, 16 body and rows, 15 secondary, 13 labels and section headers. Stay on it.
 - **Shapes.** Capsules for buttons and chips, 16pt continuous corners for white cards, 28pt for person cards, 30pt for sheets, circles for orbs. No square corners and no hairline boxes around things.
 - **Icons.** SF Symbols at medium weight, 13 to 19pt, ink at 70% when they sit next to text. Tab icons are the orb's own shapes, drawn in Metal, never symbols.
 - **Shadows.** Only orbs and floating cards cast them, and they're soft and low (the field's own shadow, or `black 22%, radius 25, y 18` for cards).

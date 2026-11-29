@@ -149,7 +149,7 @@ final class Story {
             if from <= 4 {
             index = 4
             let st = try await choose(Basics.Status.allCases.map { (value: $0.rawValue, label: $0.title, symbol: Optional($0.symbol), sex: String?.none) },
-                                      [(-0.16, -0.17), (0.16, -0.17), (-0.16, 0.19), (0.16, 0.19)], r: 0.085, caption: "What are you up to?")
+                                      [(-0.36, 0), (-0.12, 0), (0.12, 0), (0.36, 0)], r: 0.075, caption: "What are you up to?")
             me.basics?.status = Basics.Status(rawValue: st)
             }
             if from <= 5 { index = 5; try await sColours() }
@@ -225,8 +225,11 @@ final class Story {
     private var nameR: Double { min(0.37, (W / 2 - 22) / U) }
     private var letterR: Double { .pi * nameR / Double(letters.count) / 1.04 }
     private func ringSlot(_ i: Int) -> (a: Double, R: Double, dir: Double) { (-Double.pi / 2 + Double(i) * 2 * .pi / Double(letters.count), nameR, 2.2) }
-    @discardableResult private func spawnLetter(_ i: Int) -> Orb {
-        let o = engine.addStandIn(r: letterR, at: center)
+    @discardableResult private func spawnLetter(_ i: Int, inPlace: Bool = false) -> Orb {
+        // in place: a fresh copy fades in exactly where its letter left the ring (so "Aaron" can take two A's)
+        let slot = ringSlot(i), a = slot.a + engine.t * 0.018 * slot.dir
+        let o = engine.addStandIn(r: letterR, at: inPlace ? SIMD2(center.x + cos(a) * slot.R, center.y + sin(a) * slot.R) : center)
+        if inPlace { o.r = 0; o.growK = 0.08 }
         o.letter = letters[i]; o.letterIndex = i; o.nospring = true
         o.orbit = ringSlot(i)
         ringLetters.append(o)
@@ -256,7 +259,7 @@ final class Story {
         // your orb becomes the ring of letters
         you?.tr = 0
         for i in letters.indices { spawnLetter(i); try await sleep(0.035) }
-        try await cap("Spell your name")
+        try await cap("What's your name")
         // the arrow orb moves you on; otherwise ten quiet seconds after the last letter
         try await until {
             nextOn = !row.isEmpty
@@ -287,17 +290,15 @@ final class Story {
         }
     }
     /// Letter labels for the layer.
-    struct LetterLabel: Identifiable { let id: UUID; let text: String; let at: CGPoint; let size: CGFloat }
+    struct LetterLabel: Identifiable { let id: UUID; let text: String; let at: CGPoint; let size: CGFloat; var alpha: Double = 1 }
     var letterLabels: [LetterLabel] {
         var out: [LetterLabel] = []
-        var up = true
-        for o in row {
+        // capitals everywhere on screen; the saved name is written properly ("Aaron")
+        for o in row + ringLetters {
             guard let ch = o.letter else { continue }
-            let t = up ? String(ch) : String(ch).lowercased()
-            up = false
-            out.append(LetterLabel(id: o.id, text: t, at: screen(o), size: CGFloat(max(9, rpx(o) * 0.95))))
+            out.append(LetterLabel(id: o.id, text: String(ch).uppercased(), at: screen(o), size: CGFloat(max(9, rpx(o) * 0.95)),
+                                   alpha: o.tr > 0 ? min(1, o.r / o.tr) : 1))
         }
-        for o in ringLetters { if let ch = o.letter { out.append(LetterLabel(id: o.id, text: String(ch), at: screen(o), size: CGFloat(max(9, rpx(o) * 0.95)))) } }
         return out
     }
 
@@ -741,9 +742,9 @@ final class Story {
             if hypot(o.x - c.x, o.y - c.y) < nameR - letterR * 2 {
                 let i = o.letterIndex
                 toRow(o)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) { [weak self] in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
                     guard let self, self.stage == .name else { return }
-                    self.spawnLetter(i)
+                    self.spawnLetter(i, inPlace: true)
                 }
             } else { o.orbit = ringSlot(o.letterIndex) }
             return
@@ -795,6 +796,7 @@ struct StoryLayer: View {
             // letters
             ForEach(story.letterLabels) { l in
                 Text(l.text).font(.app(l.size, .bold)).foregroundStyle(OrbPalette.paper)
+                    .opacity(l.alpha * l.alpha)
                     .position(l.at).allowsHitTesting(false)
             }
             // caption
@@ -846,7 +848,8 @@ struct StoryLayer: View {
                 .position(c.at)
                 .opacity(story.choicesOn ? 1 : 0)
                 .allowsHitTesting(false)
-                Text(c.label).font(.display(18)).foregroundStyle(OrbPalette.ink)
+                Text(c.label).font(.display(story.choiceViews.count > 3 ? 14 : 18)).foregroundStyle(OrbPalette.ink)
+                    .fixedSize()
                     .position(x: c.at.x, y: c.at.y + c.r + 20)
                     .opacity(story.choicesOn ? 1 : 0)
                     .onTapGesture { story.pick(c.id) }

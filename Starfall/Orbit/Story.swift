@@ -305,7 +305,7 @@ final class Story {
     // MARK: 3. How old are you
     private let pitTopF = 0.74
     private var pitTop: Double { H * pitTopF }
-    private var pitFill: Int { let r = br * U; return Int(W * (H - pitTop) * 0.62 / (.pi * r * r)) }
+    private var pitFill: Int { let r = br * U; return min(34, Int(W * (H - pitTop) * 0.4 / (.pi * r * r))) }
     private func ringR(_ n: Int) -> Double { let chord = n > 2 ? br * 1.94 / (2 * sin(.pi / Double(n))) : 0; return max(br * 3, chord) }
     /// A ball rises slowly from below and settles somewhere in the pit; some float a little higher.
     private func spawnBank() {

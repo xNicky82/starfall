@@ -312,11 +312,10 @@ final class OrbEngine {
             if d < range && springy {
                 let g = d - rest
                 f = max(-sum, min(sum, g)) * (g > 0 ? 0.3 + 1.1 * sim : 1.6)
-            } else if a.pit && b.pit && d < sum * 1.5 && !a.fly && !b.fly {
+            } else if a.pit && b.pit && d < sum * 1.2 && !a.fly && !b.fly {
                 // pit balls that touch lean into each other a little (the goo you see on Friends),
-                // but only at short range, so their own drifting spots always pull them apart again
-                let g = d - sum * 0.9
-                f = max(-sum * 0.3, min(sum * 0.3, g)) * 1.1
+                // only while touching and only gently, so their own drifting spots always pull them apart again
+                f = max(0, d - sum * 0.95) * 0.5
             }
             let core = sum * 0.8 // personal space: you are still yourself
             if d < core { f -= (core - d) * ((a.grab != nil || b.grab != nil) ? 30 : 16) }

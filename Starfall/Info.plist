@@ -25,7 +25,7 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>When no OUI is around, Starfall uses your rough location to show people near you. Nobody sees where you are.</string>
 	<key>StarfallServer</key>
-	<string>https://starfall-server.vercel.app</string>
+	<string>https://starfall-puce.vercel.app</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

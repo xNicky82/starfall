@@ -35,7 +35,7 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         NSContactsUsageDescription: Starfall looks for friends who are already here. Only scrambled versions of their numbers leave your phone.
         NSLocationWhenInUseUsageDescription: When no OUI is around, Starfall uses your rough location to show people near you. Nobody sees where you are.
-        StarfallServer: https://starfall-server.vercel.app
+        StarfallServer: https://starfall-puce.vercel.app
         CFBundleURLTypes:
           - CFBundleURLName: com.xnicky82.starfall
             CFBundleURLSchemes: [starfall]

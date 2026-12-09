@@ -7,7 +7,7 @@ enum API {
     static var base: URL {
         let s = UserDefaults.standard.string(forKey: "server")
             ?? Bundle.main.object(forInfoDictionaryKey: "StarfallServer") as? String
-            ?? "https://starfall-server.vercel.app"
+            ?? "https://starfall-puce.vercel.app"
         return URL(string: s)!
     }
 

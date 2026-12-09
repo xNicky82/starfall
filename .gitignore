@@ -8,3 +8,5 @@ xcuserdata/
 *.p8
 .env
 docs/moodboard/
+server/node_modules
+server/.vercel

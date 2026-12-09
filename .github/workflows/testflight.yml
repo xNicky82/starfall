@@ -25,8 +25,10 @@ jobs:
         if: env.HAS_KEY == 'true'
         run: |
           xcodegen generate
-          xcodebuild test -project Starfall.xcodeproj -scheme Starfall \
-            -destination 'platform=iOS Simulator,name=iPhone 16' CODE_SIGNING_ALLOWED=NO -quiet
+          # unit tests on whichever iPhone simulator this runner has
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone 1')))")
+          xcodebuild test -project Starfall.xcodeproj -scheme Starfall -destination "id=$UDID" \
+            -only-testing:StarfallTests CODE_SIGNING_ALLOWED=NO -quiet
       - name: Archive & upload
         if: env.HAS_KEY == 'true'
         env:

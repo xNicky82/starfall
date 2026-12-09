@@ -30,7 +30,10 @@ const twilio: SMS = {
 }
 
 async function twilioCall(path: string, form: Record<string, string>) {
-  const sid = process.env.TWILIO_ACCOUNT_SID, tok = process.env.TWILIO_AUTH_TOKEN, svc = process.env.TWILIO_VERIFY_SID
+  // an API key (SK..., with its secret) or the account SID and auth token both work
+  const sid = process.env.TWILIO_API_KEY ?? process.env.TWILIO_ACCOUNT_SID
+  const tok = process.env.TWILIO_API_SECRET ?? process.env.TWILIO_AUTH_TOKEN
+  const svc = process.env.TWILIO_VERIFY_SID
   if (!sid || !tok || !svc) throw new Error('Twilio is not configured')
   const res = await fetch(`https://verify.twilio.com/v2/Services/${svc}/${path}`, {
     method: 'POST',

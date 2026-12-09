@@ -21,7 +21,22 @@
 	<key>CFBundleVersion</key>
 	<string>1</string>
 	<key>NSContactsUsageDescription</key>
-	<string>Starfall looks for friends who are already here. Your contacts never leave your phone.</string>
+	<string>Starfall looks for friends who are already here. Only scrambled versions of their numbers leave your phone.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>When no OUI is around, Starfall uses your rough location to show people near you. Nobody sees where you are.</string>
+	<key>StarfallServer</key>
+	<string>https://starfall-puce.vercel.app</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.xnicky82.starfall</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>starfall</string>
+			</array>
+		</dict>
+	</array>
 	<key>UIAppFonts</key>
 	<array>
 		<string>AlbertSans-Regular.ttf</string>

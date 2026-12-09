@@ -257,6 +257,7 @@ final class OUILink: NSObject {
         pairedName = nil
         connected = false
         nearby = []
+        Social.shared.ouiPaired(nil)
         UserDefaults.standard.removeObject(forKey: "oui.id")
         UserDefaults.standard.removeObject(forKey: "oui.name")
         forgetting = false
@@ -276,6 +277,7 @@ final class OUILink: NSObject {
         central?.stopScan()
         phase = .paired
         for u in [OUIBLE.encounter, OUIBLE.gesture] { if let c = chars[u] { p.setNotifyValue(true, for: c) } }
+        Social.shared.ouiPaired(token) // other OUI owners can now find you by your OUI
         if first {
             Resonator.shared.play(.snap)
             send(.mend)

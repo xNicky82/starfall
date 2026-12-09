@@ -17,6 +17,10 @@ targets:
     platform: iOS
     sources:
       - path: Starfall
+    entitlements:
+      path: Starfall/Starfall.entitlements
+      properties:
+        aps-environment: development
     info:
       path: Starfall/Info.plist
       properties:
@@ -29,7 +33,12 @@ targets:
         NSBluetoothAlwaysUsageDescription: Starfall uses Bluetooth to pair with your OUI and notice other OUIs nearby.
         UIBackgroundModes: [bluetooth-central]
         ITSAppUsesNonExemptEncryption: false
-        NSContactsUsageDescription: Starfall looks for friends who are already here. Your contacts never leave your phone.
+        NSContactsUsageDescription: Starfall looks for friends who are already here. Only scrambled versions of their numbers leave your phone.
+        NSLocationWhenInUseUsageDescription: When no OUI is around, Starfall uses your rough location to show people near you. Nobody sees where you are.
+        StarfallServer: https://starfall-puce.vercel.app
+        CFBundleURLTypes:
+          - CFBundleURLName: com.xnicky82.starfall
+            CFBundleURLSchemes: [starfall]
         UIAppFonts: [AlbertSans-Regular.ttf, AlbertSans-Medium.ttf, AlbertSans-SemiBold.ttf, AlbertSans-Bold.ttf, NanumMyeongjo-Bold.ttf]
     settings:
       base:

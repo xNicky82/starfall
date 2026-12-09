@@ -84,6 +84,12 @@ struct OrbitStage: View {
                     .allowsHitTesting(false)
             }
 
+            if orbit.needsUsername {
+                UsernameView(name: orbit.me.name) { withAnimation { orbit.needsUsername = false } }
+                    .transition(.opacity)
+                    .zIndex(10)
+            }
+
             if !orbit.attuning {
                 OrbitTabBar(orbit: orbit)
                     .frame(maxWidth: 440)

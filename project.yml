@@ -25,6 +25,8 @@ targets:
       path: Starfall/Info.plist
       properties:
         CFBundleDisplayName: Starfall
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen:
           UIColorName: Paper
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]

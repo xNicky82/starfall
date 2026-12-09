@@ -4,7 +4,8 @@ export DEVELOPER_DIR="${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Develope
 # Requires an active Apple Developer Program team + an App Store Connect API key:
 #   ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_PATH (path to AuthKey_XXXX.p8), TEAM_ID
 # Build number = git commit count, so every push produces a new TestFlight build.
-# Signs for distribution straight away, so no registered device or development profile is needed.
+# The archive is built unsigned; the export step signs it for App Store distribution with Apple's
+# cloud-managed certificate, so no registered device or development profile is ever needed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${ASC_KEY_ID:?set ASC_KEY_ID}" "${ASC_ISSUER_ID:?set ASC_ISSUER_ID}" "${ASC_KEY_PATH:?set ASC_KEY_PATH}" "${TEAM_ID:?set TEAM_ID}"
@@ -17,7 +18,7 @@ rm -rf build/Starfall.xcarchive build/export
 xcodebuild -project Starfall.xcodeproj -scheme Starfall -configuration Release \
   -destination 'generic/platform=iOS' -archivePath build/Starfall.xcarchive \
   DEVELOPMENT_TEAM="$TEAM_ID" PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
-  CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY="Apple Distribution" \
+  CODE_SIGNING_ALLOWED=NO \
   -allowProvisioningUpdates "${AUTH[@]}" archive -quiet
 
 cat > build/ExportOptions.plist <<EOF

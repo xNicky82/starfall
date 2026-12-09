@@ -98,7 +98,7 @@ struct PersonCard: View {
                         Spacer()
                         if nearby {
                             ghost("Pass") { orbit.pass(id) }
-                            switch orbit.online ? orbit.relation(id) : nil {
+                            switch (orbit.online ? orbit.relation(id) : nil) ?? "" {
                             case "outgoing": ghost("Asked") { orbit.closeSheet() }
                             case "incoming": solid("Accept") { orbit.sayHi(id) }
                             default: solid(orbit.online ? "Add friend" : "Say hi") { orbit.sayHi(id) }

@@ -36,8 +36,13 @@ enum API {
         return d
     }()
 
+    /// A call whose answer doesn't matter beyond succeeding.
+    static func call(_ method: String, _ path: String, _ body: Encodable? = nil) async throws {
+        _ = try await call(method, path, body, as: Empty.self)
+    }
+
     @discardableResult
-    static func call<T: Decodable>(_ method: String, _ path: String, _ body: Encodable? = nil, as: T.Type = Empty.self) async throws -> T {
+    static func call<T: Decodable>(_ method: String, _ path: String, _ body: Encodable? = nil, as: T.Type) async throws -> T {
         var req = URLRequest(url: base.appendingPathComponent("api").appendingPathComponent(path))
         req.httpMethod = method
         req.timeoutInterval = 20

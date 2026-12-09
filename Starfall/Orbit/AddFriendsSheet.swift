@@ -121,7 +121,7 @@ struct AddFriendsSheet: View {
 
     @ViewBuilder private func action(_ p: Person) -> some View {
         let rel = social.person(p.id)?.relation ?? p.relation
-        switch rel {
+        switch rel ?? "" {
         case "friends": pill("Friends", solid: false)
         case "outgoing": pill("Asked", solid: false)
         case "incoming":

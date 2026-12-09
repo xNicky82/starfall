@@ -72,6 +72,7 @@ final class Story {
     private var taken = Set<String>()
     private var lastDrill = 0.0
     private var lastPill = 0.0
+    private var pillDown: (id: Int, at: CGPoint)?
     private var allSet = 0.0
     private var pillSeq = 0
     // contacts
@@ -658,6 +659,16 @@ final class Story {
     // MARK: Touches
     func down(_ p: CGPoint) {
         lastAct = clock; promptOn = false
+        // Interest pills are hit-tested here, not as SwiftUI buttons: they drift every frame, and a button
+        // that moves under the finger drops the tap. Touching one starts nothing else.
+        if stage == .know, let hit = pills.last(where: { pl in
+            guard let at = pl.shown, !pl.gone, pl.alpha > 0.3 else { return false }
+            let w = (Double(pl.name.count) * 7.4 + 44) * pl.scale, h = 40 * pl.scale
+            return abs(Double(p.x) - Double(at.x)) < w / 2 && abs(Double(p.y) - Double(at.y)) < h / 2
+        }) {
+            pillDown = (hit.id, p)
+            return
+        }
         let w = world(p)
         var o = engine.hit(w.x, w.y)
         if let x = o {
@@ -718,6 +729,11 @@ final class Story {
         }
     }
     func up(_ p: CGPoint) {
+        if let pd = pillDown {
+            pillDown = nil
+            if hypot(p.x - pd.at.x, p.y - pd.at.y) < 14 { tapPill(pd.id) }
+            return
+        }
         guard let gr = g else { return }
         g = nil
         gr.o?.grab = nil
@@ -867,7 +883,8 @@ struct StoryLayer: View {
             // interests
             ForEach(story.pills) { p in
                 if let at = p.shown {
-                    Button { story.tapPill(p.id) } label: {
+                    // taps are caught by the field gesture (Story.down / up), so the pill can drift freely
+                    Group {
                         HStack(spacing: 6) {
                             Circle().fill(story.axisColor(p.id)).frame(width: 7, height: 7)
                             Text(p.name).font(.app(13, .semibold)).foregroundStyle(OrbPalette.ink)
@@ -876,12 +893,14 @@ struct StoryLayer: View {
                         .glassCapsule()
                         .overlay(Capsule().strokeBorder(p.child ? story.axisColor(p.id) : .clear, lineWidth: 1.2))
                     }
-                    .buttonStyle(.plain)
                     .fixedSize()
                     .scaleEffect(p.scale)
                     .opacity(p.alpha)
                     .position(at)
-                    .allowsHitTesting(!p.gone && p.alpha > 0.3)
+                    .allowsHitTesting(false)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { story.tapPill(p.id) }
                 }
             }
             // the arrow orb: moves you on

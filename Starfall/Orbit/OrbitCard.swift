@@ -98,7 +98,11 @@ struct PersonCard: View {
                         Spacer()
                         if nearby {
                             ghost("Pass") { orbit.pass(id) }
-                            solid("Say hi") { orbit.sayHi(id) }
+                            switch orbit.online ? orbit.relation(id) : nil {
+                            case "outgoing": ghost("Asked") { orbit.closeSheet() }
+                            case "incoming": solid("Accept") { orbit.sayHi(id) }
+                            default: solid(orbit.online ? "Add friend" : "Say hi") { orbit.sayHi(id) }
+                            }
                         } else {
                             ghost("Close") { orbit.closeSheet() }
                             solid("Message") { orbit.message(id) }
@@ -192,6 +196,7 @@ struct CircleControl: View {
         if toClose && outer <= 2 { orbit.show("Your wider circle needs at least 2"); return }
         withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { close = toClose }
         if toClose { orbit.closeCircle.insert(id) } else { orbit.closeCircle.remove(id) }
+        orbit.saveCircles()
         Resonator.shared.play(.tick)
         orbit.apply()
     }

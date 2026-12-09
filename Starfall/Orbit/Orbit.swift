@@ -50,19 +50,21 @@ enum OrbitTab: Int, CaseIterable, Identifiable {
 }
 
 struct OrbMessage: Identifiable, Hashable {
-    let id = UUID()
+    var id = UUID()
     /// nil = you
     var from: UUID?
     var text: String
 }
 
 struct OrbThread: Identifiable, Hashable {
-    let id = UUID()
+    var id = UUID()
     var title: String
     var members: [UUID]
     var time: String
     var unread: Bool
     var msgs: [OrbMessage]
+    /// Everyone else has read your last message (read receipts).
+    var seen = false
 }
 
 enum OrbitSheet: Equatable { case person(UUID), read }
@@ -122,7 +124,12 @@ final class Orbit {
     // MARK: Field (not observed; `frame` ticks instead)
     @ObservationIgnored let engine: OrbEngine
     @ObservationIgnored private(set) var me: Soul
-    @ObservationIgnored let others: [Soul]
+    /// Everyone you can see: friends, requests, people near you and the people in your conversations.
+    var others: [Soul] { Session.shared.offline ? store.others : Social.shared.all.map(\.asSoul) }
+    var online: Bool { !Session.shared.offline }
+    /// After the story, if you have no @username yet.
+    var needsUsername = false
+    @ObservationIgnored private var passed: Set<UUID> = []
     @ObservationIgnored let store: Store
     @ObservationIgnored var size: CGSize = .zero
     @ObservationIgnored var insets = EdgeInsets()
@@ -160,7 +167,6 @@ final class Orbit {
     init(store: Store) {
         self.store = store
         self.me = store.me ?? Soul(name: "You")
-        self.others = store.others
         var cache: [String: Resonance] = [:]
         let like: OrbEngine.Likeness = { a, b in
             let key = a.id.uuidString < b.id.uuidString ? a.id.uuidString + b.id.uuidString : b.id.uuidString + a.id.uuidString
@@ -174,17 +180,29 @@ final class Orbit {
         engine = OrbEngine(like: like)
         likeFn = like
         engine.add(me, r: Orbit.radius(of: me, isMe: true), anchor: true)
-        homeQueue = nearby.map(\.id)
-        homeField = Array(homeQueue.prefix(2))
-        homeQueue.removeAll { homeField.contains($0) }
-        threads = Orbit.seedThreads(friends: friends)
+        if Session.shared.offline {
+            homeQueue = nearby.map(\.id)
+            homeField = Array(homeQueue.prefix(2))
+            homeQueue.removeAll { homeField.contains($0) }
+            threads = Orbit.seedThreads(friends: friends)
+        } else {
+            notes.msgs = []
+            if store.attuned && Session.shared.username == nil { needsUsername = true }
+            closeCircle = Set((UserDefaults.standard.stringArray(forKey: "closeCircle") ?? []).compactMap(UUID.init))
+        }
         NotificationCenter.default.addObserver(forName: UIResponder.keyboardWillChangeFrameNotification, object: nil, queue: .main) { [weak self] n in
             guard let self, let end = n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
             let h = max(0, (self.size.height > 0 ? self.size.height : end.maxY) - end.minY)
             withAnimation(.easeOut(duration: 0.25)) { self.keyboard = h }
         }
-        let fr = friends
-        closeCircle = Set(fr.enumerated().filter { [1, 4, 7, 10].contains($0.offset) }.map { $0.element.id })
+        if Session.shared.offline {
+            let fr = friends
+            closeCircle = Set(fr.enumerated().filter { [1, 4, 7, 10].contains($0.offset) }.map { $0.element.id })
+        }
+        // real people: the server keeps Social fresh, and the field follows
+        Social.shared.onChange = { [weak self] in self?.socialChanged() }
+        Toasts.show = { [weak self] m in self?.show(m) }
+        Social.shared.start()
         engine.onTouch = { [weak self] p in
             guard let self else { return }
             let other = p.a.anchor ? p.b.soul : p.a.soul
@@ -203,18 +221,61 @@ final class Orbit {
 
     // MARK: People
 
-    /// Bonded souls first, then the demo field fills the rest (until real people exist).
+    /// Your friends from the server (the screenshot demo fills in made-up ones).
     var friends: [Soul] {
-        let bonded = store.bonded.compactMap { store.soul($0.soulID) }
-        var out = bonded
+        var out: [Soul]
+        if Session.shared.offline {
+            out = store.bonded.compactMap { store.soul($0.soulID) }
+            for s in others where out.count < 12 && !out.contains(where: { $0.id == s.id }) { out.append(s) }
+        } else {
+            out = Social.shared.friends.map(\.asSoul)
+        }
         if let d = devSoul { out.insert(d, at: 0) } // the test friend's OUI (developer setting)
-        for s in others where out.count < 12 && !out.contains(where: { $0.id == s.id }) { out.append(s) }
         return Array(out.prefix(Orbit.maxOrbs - 2))
     }
+    /// People near you who aren't friends yet.
     var nearby: [Soul] {
         let f = Set(friends.map(\.id))
-        return Array(others.filter { !f.contains($0.id) }.prefix(6))
+        if Session.shared.offline { return Array(others.filter { !f.contains($0.id) }.prefix(6)) }
+        return Array(Social.shared.nearby.filter { !f.contains($0.id) && !passed.contains($0.id) }.map(\.asSoul).prefix(Orbit.maxHome))
     }
+    /// What the server says someone is to you: "friends", "incoming", "outgoing" or nil.
+    func relation(_ id: UUID) -> String? { Social.shared.person(id)?.relation }
+    /// How near someone is ("right here", "close"...), when they're on Home.
+    func nearness(_ id: UUID) -> String? { Social.shared.nearby.first { $0.id == id }?.near }
+
+    /// The server changed something: move the orbs and refresh the inbox.
+    private func socialChanged() {
+        guard online else { return }
+        let mine = Session.shared.userID
+        threads = Social.shared.threads.map { t in
+            let msgs = (Social.shared.messages[t.id] ?? []).map { OrbMessage(id: $0.id, from: $0.sender == mine ? nil : $0.sender, text: $0.body) }
+            let lastMine = Social.shared.messages[t.id]?.last { $0.sender == mine }?.at ?? (t.last?.sender == mine ? t.last?.at : nil)
+            let seen = lastMine.map { at in t.members.allSatisfy { m in (t.readBy[m.id.uuidString] ?? nil).map { $0 >= at } ?? false } } ?? false
+            let title = t.title ?? t.members.map(\.name).joined(separator: ", ")
+            var th = OrbThread(title: title, members: t.members.map(\.id), time: Orbit.ago(t.last?.at ?? t.updatedAt), unread: t.unread && t.id != threadID,
+                               msgs: msgs.isEmpty ? (t.last.map { [OrbMessage(from: $0.sender == mine ? nil : $0.sender, text: $0.body)] } ?? []) : msgs)
+            th.id = t.id
+            th.seen = seen
+            return th
+        }
+        homeField = nearby.map(\.id)
+        if let b = Social.shared.bump {
+            Social.shared.bump = nil
+            show("\(b.name)'s OUI is right beside yours")
+            if !attuning && story == nil { select(.home); open(.person(b.id)) }
+        }
+        if !attuning && story == nil && sheet == nil { apply() }
+    }
+    static func ago(_ d: Date) -> String {
+        let s = Date().timeIntervalSince(d)
+        if s < 60 { return "now" }
+        if s < 3600 { return "\(Int(s / 60))m" }
+        if s < 86400 { return "\(Int(s / 3600))h" }
+        let f = DateFormatter(); f.dateFormat = s < 6 * 86400 ? "EEE" : "MMM d"
+        return f.string(from: d)
+    }
+    func saveCircles() { UserDefaults.standard.set(closeCircle.map(\.uuidString), forKey: "closeCircle") }
     func soul(_ id: UUID) -> Soul? { id == me.id ? me : id == devSoul?.id ? devSoul : others.first { $0.id == id } }
     /// The test friend from Settings > Developer, if there is one.
     var devSoul: Soul? { OUILink.shared.devFriend?.soul }
@@ -247,7 +308,7 @@ final class Orbit {
         isMe ? 0.145 : 0.084 + Double(min(s.interests.count, 8)) * 0.004
     }
     func pct(_ s: Soul) -> Int { Int((resonance(me, s).score * 100).rounded()) }
-    func distance(_ s: Soul) -> String { "\(40 + Int(hashSeed(s.name)) % 280) m" }
+    func distance(_ s: Soul) -> String { online ? (nearness(s.id) ?? "nearby") : "\(40 + Int(hashSeed(s.name)) % 280) m" }
     func dominant(_ s: Soul) -> Element { s.aura.first?.0 ?? .tide }
 
     // MARK: Lifecycle
@@ -355,8 +416,9 @@ final class Orbit {
         if t != tab { Resonator.shared.play(.snap) }
         if t != .profile { profileSolo = false }
         sheet = nil
-        if t != .inbox { threadID = nil }
+        if t != .inbox { threadID = nil; Social.shared.opened(nil) }
         tab = t
+        Social.shared.setHomeOpen(t == .home && online)
         apply()
     }
 
@@ -468,6 +530,8 @@ final class Orbit {
     /// Onboarding finished: your orb shrinks down into the middle of Friends.
     func finishAttune() {
         story = nil
+        if online && Session.shared.username == nil { needsUsername = true }
+        Social.shared.setHomeOpen(false)
         colMix = 1; layerOverride = nil
         if let you = engine.get(me.id) { you.manual = nil; you.grab = nil; you.grabK = 16 }
         engine.like = likeFn
@@ -553,6 +617,19 @@ final class Orbit {
     /// Hold two orbs on a card: a group thread with both of them, and a warm opener.
     func introduce(_ a: UUID, _ b: UUID) {
         guard let sa = soul(a), let sb = soul(b) else { return }
+        if online {
+            let common = resonance(sa, sb).sharedInterests.compactMap { Catalog.facet($0)?.name.lowercased() }.first
+            let hello = "\(sa.name), meet \(sb.name). \(sb.name), meet \(sa.name)." + (common.map { " You both love \($0)." } ?? "")
+            sheet = nil
+            Task { @MainActor in
+                guard let t = await Social.shared.startThread(with: [a, b], title: "\(sa.name) + \(sb.name)") else { return }
+                await Social.shared.send(hello, to: t)
+                self.show("Introduced \(sa.name) and \(sb.name)")
+                self.select(.inbox)
+                self.openThread(t)
+            }
+            return
+        }
         let t: OrbThread
         if let i = threads.firstIndex(where: { Set($0.members) == Set([a, b]) }) {
             t = threads.remove(at: i)
@@ -617,6 +694,7 @@ final class Orbit {
         open(.person(id))
     }
     func pass(_ id: UUID) {
+        if online { passed.insert(id); homeField.removeAll { $0 == id }; engine.remove(id); closeSheet(); return }
         homeField.removeAll { $0 == id }
         homeQueue.append(id)
         engine.remove(id)
@@ -625,6 +703,18 @@ final class Orbit {
     }
     func sayHi(_ id: UUID) {
         guard let s = soul(id) else { return }
+        if online {
+            // a stranger becomes a friend request (or a friendship, if they already asked you)
+            let r = resonance(me, s)
+            Resonator.shared.play(.meeting(r.meeting))
+            closeSheet()
+            let incoming = relation(id) == "incoming"
+            Task { @MainActor in
+                if incoming { await Social.shared.accept(id); self.show("You and \(s.name) are friends") }
+                else if let p = await Social.shared.request(id) { self.show(p.isFriend ? "You and \(s.name) are friends" : "Asked \(s.name) to be friends") }
+            }
+            return
+        }
         let r = resonance(me, s)
         store.record(s, choice: .bonded, resonance: r)
         _ = startThread(with: id)
@@ -633,6 +723,15 @@ final class Orbit {
         show("Sent to \(s.name). It's in your inbox.")
     }
     func message(_ id: UUID) {
+        if online {
+            closeSheet()
+            Task { @MainActor in
+                guard let t = await Social.shared.startThread(with: [id]) else { return }
+                self.select(.inbox)
+                self.openThread(t)
+            }
+            return
+        }
         let t = startThread(with: id)
         select(.inbox)
         openThread(t.id)
@@ -652,15 +751,17 @@ final class Orbit {
     }
     func openThread(_ id: UUID) {
         threadID = id
+        if online && id != notes.id { Social.shared.opened(id) }
         if let i = threads.firstIndex(where: { $0.id == id }) { threads[i].unread = false }
         Resonator.shared.play(.tick)
         pinInbox()
     }
-    func closeThread() { threadID = nil; pinInbox() }
+    func closeThread() { threadID = nil; Social.shared.opened(nil); pinInbox() }
     func send(_ text: String) {
         let v = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !v.isEmpty, let id = threadID else { return }
         if id == notes.id { notes.msgs.append(OrbMessage(from: nil, text: v)); Resonator.shared.play(.tick); return }
+        if online { Resonator.shared.play(.tick); Task { @MainActor in await Social.shared.send(v, to: id) }; return }
         guard let i = threads.firstIndex(where: { $0.id == id }) else { return }
         var t = threads.remove(at: i)
         t.msgs.append(OrbMessage(from: nil, text: v)); t.time = "now"

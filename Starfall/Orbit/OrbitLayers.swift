@@ -70,9 +70,25 @@ struct GlowSpot: View {
 
 struct FriendsLayer: View {
     let orbit: Orbit
+    @State private var adding = false
 
     var body: some View {
-        OrbitHeader(orbit: orbit, title: "Friends", subtitle: "") { EmptyView() }
+        OrbitHeader(orbit: orbit, title: "Friends", subtitle: "") {
+            if orbit.online {
+                Button { adding = true } label: {
+                    ZStack(alignment: .topTrailing) {
+                        Image(systemName: "plus").font(.app(17, .semibold)).foregroundStyle(OrbPalette.ink)
+                            .frame(width: 42, height: 42).glassCapsule()
+                        if !Social.shared.incoming.isEmpty {
+                            Circle().fill(Element.tide.color).frame(width: 10, height: 10).offset(x: -2, y: 2)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Add friends")
+            }
+        }
+        .sheet(isPresented: $adding) { AddFriendsSheet() }
     }
 }
 
@@ -194,7 +210,7 @@ struct ThreadPane: View {
                         let lastMine = thread.msgs.lastIndex { $0.from == nil } ?? -1
                         ForEach(Array(thread.msgs.enumerated()), id: \.element.id) { i, m in
                             bubble(m, showName: m.from != nil && thread.members.count > 1 && (i == 0 || thread.msgs[i - 1].from != m.from),
-                                   read: receipts && !thread.members.isEmpty && i == lastMine && i < thread.msgs.count - 1)
+                                   read: receipts && !thread.members.isEmpty && i == lastMine && (thread.seen || (!orbit.online && i < thread.msgs.count - 1)))
                                 .id(m.id)
                         }
                     }

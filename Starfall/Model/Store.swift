@@ -14,7 +14,7 @@ struct BondRecord: Codable, Identifiable, Hashable {
 
 @Observable
 final class Store {
-    var me: Soul? { didSet { save() } }
+    var me: Soul? { didSet { save(); if let me { Session.shared.soulChanged(me) } } }
     var bonds: [BondRecord] = [] { didSet { save() } }
     let others: [Soul] = SoulFactory.field()
     /// Your profile photo after crop and edits.
@@ -73,11 +73,13 @@ final class Store {
         Store.write(final, "photo.jpg")
         photoEdit = edit
         photo = final
+        Session.shared.photoChanged(final)
     }
     func removePhoto() {
         ["photo-original.jpg", "photo-crop.jpg", "photo.jpg"].forEach { Store.write(nil, $0) }
         photoEdit = PhotoEdit()
         photo = nil
+        Session.shared.photoChanged(nil)
     }
 
     func soul(_ id: UUID) -> Soul? { others.first { $0.id == id } }

@@ -16,6 +16,7 @@ struct DetailsSheet: View {
     @State private var picking = false
     @State private var pairingOUI = false
     @State private var devFriend = false
+    @State private var confirmDelete = false
     @State private var confirmForget = false
     @AppStorage("pref.haptics") private var haptics = true
     @AppStorage("pref.neverMet") private var neverMet = true
@@ -84,6 +85,37 @@ struct DetailsSheet: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                    }
+
+                    if !Session.shared.offline {
+                        header("Account")
+                        card {
+                            HStack {
+                                Text("Username").font(.app(16))
+                                Spacer()
+                                Text(Session.shared.username.map { "@\($0)" } ?? "Not set").font(.app(15)).foregroundStyle(OrbPalette.muted)
+                            }
+                            .settingsRow()
+                            hairline
+                            Button { Task { await Session.shared.signOut(); dismiss(); store.reset() } } label: {
+                                Text("Sign out").font(.app(16)).foregroundStyle(OrbPalette.ink)
+                                    .frame(maxWidth: .infinity, alignment: .leading).settingsRow().contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            hairline
+                            Button { confirmDelete = true } label: {
+                                Text("Delete account").font(.app(16)).foregroundStyle(Element.ember.color)
+                                    .frame(maxWidth: .infinity, alignment: .leading).settingsRow().contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .confirmationDialog("Delete your account?", isPresented: $confirmDelete, titleVisibility: .visible) {
+                            Button("Delete my account", role: .destructive) {
+                                Task { try? await Session.shared.deleteAccount(); dismiss(); store.reset() }
+                            }
+                        } message: {
+                            Text("Your profile, friends and messages are removed from Starfall for good.")
+                        }
                     }
 
                     header("Developer")

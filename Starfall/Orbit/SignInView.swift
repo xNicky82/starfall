@@ -63,8 +63,18 @@ struct SignInView: View {
         HStack(spacing: 10) {
             Group {
                 if step == .phone {
-                    TextField("", text: $phone, prompt: Text("416 555 0100").foregroundStyle(OrbPalette.muted.opacity(0.6)))
-                        .keyboardType(.phonePad).textContentType(.telephoneNumber)
+                    HStack(spacing: 8) {
+                        // North America by default; type a + to use another country's code
+                        if !phone.hasPrefix("+") {
+                            Text("+1").foregroundStyle(OrbPalette.muted)
+                        }
+                        TextField("", text: $phone, prompt: Text("(416) 555-0100").foregroundStyle(OrbPalette.muted.opacity(0.6)))
+                            .keyboardType(.phonePad).textContentType(.telephoneNumber)
+                            .onChange(of: phone) { _, v in
+                                let f = SignInView.format(v)
+                                if f != v { phone = f }
+                            }
+                    }
                 } else {
                     TextField("", text: $code, prompt: Text("6 digits").foregroundStyle(OrbPalette.muted.opacity(0.6)))
                         .keyboardType(.numberPad).textContentType(.oneTimeCode)
@@ -96,8 +106,28 @@ struct SignInView: View {
     }
 
     private var ready: Bool { step == .phone ? e164 != nil : code.count == 6 }
-    /// What they typed, as +E.164. Ten digits means North America.
-    private var e164: String? { Social.e164(phone) }
+    /// What they typed, as +E.164. Without a +, it's a North American number after the +1.
+    private var e164: String? {
+        let d = phone.filter(\.isNumber)
+        if phone.hasPrefix("+") { return d.count >= 8 ? "+" + d : nil }
+        if d.count == 10 { return "+1" + d }
+        if d.count == 11 && d.hasPrefix("1") { return "+" + d }
+        return nil
+    }
+    /// "4165550100" becomes "(416) 555-0100" as you type. Autofill's "+1 416..." loses its +1 (shown already).
+    /// Anything starting with + is left alone, apart from dropping stray characters.
+    static func format(_ v: String) -> String {
+        if v.hasPrefix("+") && !v.hasPrefix("+1") { return "+" + v.filter(\.isNumber) }
+        var d = v.filter(\.isNumber)
+        if v.hasPrefix("+1") || (d.count == 11 && d.hasPrefix("1")) { d = String(d.dropFirst()) }
+        d = String(d.prefix(10))
+        switch d.count {
+        case 0: return ""
+        case 1...3: return "(\(d)"
+        case 4...6: return "(\(d.prefix(3))) \(d.dropFirst(3))"
+        default: return "(\(d.prefix(3))) \(d.dropFirst(3).prefix(3))-\(d.dropFirst(6))"
+        }
+    }
 
     private func send() async {
         guard let p = e164 else { error = "That number needs its area code"; return }

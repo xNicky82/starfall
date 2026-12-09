@@ -5,6 +5,9 @@ import { importPKCS8, SignJWT } from 'jose'
 
 // ---------------------------------------------------------------- SMS (Twilio Verify)
 
+/** Twilio said no: the reason is safe to show (it never contains secrets). */
+export class SMSError extends Error {}
+
 export interface SMS { send(phone: string): Promise<void>; check(phone: string, code: string): Promise<boolean> }
 
 /** Fixed logins for App Review and testing: REVIEW_LOGINS="+15555550100:123456,+15555550101:654321". */
@@ -42,7 +45,10 @@ async function twilioCall(path: string, form: Record<string, string>) {
   })
   const json: any = await res.json().catch(() => null)
   // a wrong or expired code comes back as 404 from VerificationCheck
-  if (!res.ok && !(path === 'VerificationCheck' && res.status === 404)) throw new Error(`Twilio ${res.status}: ${json?.message ?? ''}`)
+  if (!res.ok && !(path === 'VerificationCheck' && res.status === 404)) {
+    console.error('twilio', res.status, json?.code, json?.message)
+    throw new SMSError(`Couldn't send the code (Twilio ${json?.code ?? res.status}: ${json?.message ?? 'no reason given'})`)
+  }
   return json
 }
 

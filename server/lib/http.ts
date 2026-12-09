@@ -53,6 +53,7 @@ export async function handle(routes: Route[], req: Req): Promise<{ status: numbe
     return { status: 404, body: { error: 'No such endpoint' } }
   } catch (e: any) {
     if (e instanceof HttpError) return { status: e.status, body: { error: e.message } }
+    if (e?.constructor?.name === 'SMSError' || /Twilio is not configured/.test(e?.message ?? '')) return { status: 502, body: { error: e.message } }
     console.error(e)
     return { status: 500, body: { error: 'Something went wrong' } }
   }

@@ -71,8 +71,9 @@ final class Session {
     }
     @MainActor
     func setUsername(_ u: String) async throws {
-        let me = try await API.call("PUT", "me", ["username": u], as: MeDTO.self)
-        username = me.username
+        // only success matters here: the server already holds the rest of your profile
+        try await API.call("PUT", "me", ["username": u])
+        username = u
     }
 
     /// Your soul changed: send it a moment later, once the dragging stops.
@@ -84,7 +85,7 @@ final class Session {
             try? await Task.sleep(for: .seconds(1.5))
             guard let self, !Task.isCancelled, let s = self.pendingSoul else { return }
             struct Up: Encodable { let name: String; let soul: Soul }
-            _ = try? await API.call("PUT", "me", Up(name: s.name, soul: s), as: MeDTO.self)
+            _ = try? await API.call("PUT", "me", Up(name: s.name, soul: s))
         }
     }
 
@@ -94,7 +95,7 @@ final class Session {
         Task.detached {
             struct Up: Encodable { let photo: String? }
             let data = img.flatMap { Self.small($0).jpegData(compressionQuality: 0.7) }
-            _ = try? await API.call("PUT", "me", Up(photo: data?.base64EncodedString()), as: MeDTO.self)
+            _ = try? await API.call("PUT", "me", Up(photo: data?.base64EncodedString()))
         }
     }
     private static func small(_ img: UIImage) -> UIImage {

@@ -97,6 +97,14 @@ struct DetailsSheet: View {
                             }
                             .settingsRow()
                             hairline
+                            HStack {
+                                Text("Version").font(.app(16))
+                                Spacer()
+                                Text("\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
+                                    .font(.app(15)).foregroundStyle(OrbPalette.muted)
+                            }
+                            .settingsRow()
+                            hairline
                             Button { Task { await Session.shared.signOut(); dismiss(); store.reset() } } label: {
                                 Text("Sign out").font(.app(16)).foregroundStyle(OrbPalette.ink)
                                     .frame(maxWidth: .infinity, alignment: .leading).settingsRow().contentShape(Rectangle())

@@ -62,7 +62,17 @@ enum API {
             throw Failure(status: status, message: msg)
         }
         if T.self == Empty.self { return Empty() as! T }
-        return try decoder.decode(T.self, from: data)
+        do { return try decoder.decode(T.self, from: data) }
+        catch let e as DecodingError {
+            // say where it broke, so a bad reply can be traced instead of "isn't in the correct format"
+            let at: [CodingKey]
+            switch e {
+            case .typeMismatch(_, let c), .valueNotFound(_, let c), .keyNotFound(_, let c), .dataCorrupted(let c): at = c.codingPath
+            @unknown default: at = []
+            }
+            let path = at.map { $0.intValue.map(String.init) ?? $0.stringValue }.joined(separator: ".")
+            throw Failure(status: status, message: "Starfall sent back something this version can't read (\(path.isEmpty ? T.self == MeDTO.self ? "profile" : "reply" : path)). Update the app and try again.")
+        }
     }
 }
 
@@ -110,6 +120,19 @@ struct Person: Codable, Identifiable, Hashable {
     var via: String?
     var near: String?
 
+    private enum K: String, CodingKey { case id, username, name, soul, photo, relation, via, near }
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: K.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        username = try? c.decodeIfPresent(String.self, forKey: .username)
+        name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? ""
+        soul = try? c.decodeIfPresent(Soul.self, forKey: .soul)
+        photo = try? c.decodeIfPresent(String.self, forKey: .photo)
+        relation = try? c.decodeIfPresent(String.self, forKey: .relation)
+        via = try? c.decodeIfPresent(String.self, forKey: .via)
+        near = try? c.decodeIfPresent(String.self, forKey: .near)
+    }
+
     var isFriend: Bool { relation == "friends" }
     /// Their orb: their own soul, with the server's id and the name you're allowed to see.
     var asSoul: Soul {
@@ -120,7 +143,20 @@ struct Person: Codable, Identifiable, Hashable {
     }
 }
 
-struct MeDTO: Codable { let id: UUID; var username: String?; var name: String; var soul: Soul?; var photo: String?; var oui: String? }
+struct MeDTO: Codable {
+    let id: UUID; var username: String?; var name: String; var soul: Soul?; var photo: String?; var oui: String?
+    private enum K: String, CodingKey { case id, username, name, soul, photo, oui }
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: K.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        username = try? c.decodeIfPresent(String.self, forKey: .username)
+        name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? ""
+        // a profile saved by an older build must never stop you signing in or picking a username
+        soul = try? c.decodeIfPresent(Soul.self, forKey: .soul)
+        photo = try? c.decodeIfPresent(String.self, forKey: .photo)
+        oui = try? c.decodeIfPresent(String.self, forKey: .oui)
+    }
+}
 
 struct MessageDTO: Codable, Identifiable, Hashable { let id: UUID; let sender: UUID; let body: String; let at: Date }
 

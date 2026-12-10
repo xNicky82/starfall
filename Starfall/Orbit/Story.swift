@@ -306,7 +306,7 @@ final class Story {
     // MARK: 3. How old are you
     private let pitTopF = 0.74
     private var pitTop: Double { H * pitTopF }
-    private var pitFill: Int { let r = br * U; return min(34, Int(W * (H - pitTop) * 0.4 / (.pi * r * r))) }
+    private var pitFill: Int { let r = br * U; return min(34, Int(W * (H - pitTop) * 0.4 / (.pi * max(r * r, 1e-4)))) }
     private func ringR(_ n: Int) -> Double { let chord = n > 2 ? br * 1.94 / (2 * sin(.pi / Double(n))) : 0; return max(br * 3, chord) }
     /// A ball rises slowly from below and settles somewhere in the pit; some float a little higher.
     private func spawnBank() {
@@ -337,7 +337,9 @@ final class Story {
         bank.append(o); tick(); lastAdd = clock
     }
     @MainActor private func sAge() async throws {
-        br = orbit.friends.reduce(0) { $0 + Orbit.radius(of: $1) } / Double(max(1, orbit.friends.count)) * min(0.56, W / U * 0.5)
+        // ball size follows a friend's orb; a brand new account has no friends yet, so it follows yours
+        let sizes = orbit.friends.isEmpty ? [Orbit.radius(of: me)] : orbit.friends.map { Orbit.radius(of: $0) }
+        br = max(0.02, sizes.reduce(0, +) / Double(sizes.count) * min(0.56, W / U * 0.5))
         ring = []; bank = []; lastAct = clock; lastAdd = 0; ageConfirmed = false; spawnT = 0; cyF = 0.36; drain = false; ageStart = clock
         stage = .age
         try await sleep(0.35)

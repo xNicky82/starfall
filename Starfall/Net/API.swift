@@ -18,7 +18,10 @@ enum API {
     static let decoder: JSONDecoder = {
         let d = JSONDecoder()
         d.dateDecodingStrategy = .custom { dec in
-            let s = try dec.singleValueContainer().decode(String.self)
+            let c = try dec.singleValueContainer()
+            // older profiles were saved with Swift's default date encoding: seconds since 2001
+            if let n = try? c.decode(Double.self) { return Date(timeIntervalSinceReferenceDate: n) }
+            let s = try c.decode(String.self)
             let f = ISO8601DateFormatter()
             f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
             if let v = f.date(from: s) { return v }
@@ -36,6 +39,8 @@ enum API {
         return d
     }()
 
+    static let encoder: JSONEncoder = { let e = JSONEncoder(); e.dateEncodingStrategy = .iso8601; return e }()
+
     /// A call whose answer doesn't matter beyond succeeding.
     static func call(_ method: String, _ path: String, _ body: Encodable? = nil) async throws {
         _ = try await call(method, path, body, as: Empty.self)
@@ -48,7 +53,7 @@ enum API {
         req.timeoutInterval = 20
         req.setValue("application/json", forHTTPHeaderField: "content-type")
         if let t = Keychain.token { req.setValue("Bearer \(t)", forHTTPHeaderField: "authorization") }
-        if let body { req.httpBody = try JSONEncoder().encode(AnyEncodable(body)) }
+        if let body { req.httpBody = try encoder.encode(AnyEncodable(body)) }
         let (data, res) = try await URLSession.shared.data(for: req)
         let status = (res as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {

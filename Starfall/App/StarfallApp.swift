@@ -18,7 +18,10 @@ struct StarfallApp: App {
                     guard url.scheme == "starfall", url.host == "invite", let code = url.pathComponents.last, code != "/" else { return }
                     Task { await Social.shared.redeem(code) }
                 }
-                .onChange(of: phase) { _, p in if p == .active { Social.shared.refreshAll() } }
+                .onChange(of: phase) { _, p in
+                    if p != .inactive { Social.shared.setForeground(p == .active) }
+                    if p == .active { Social.shared.refreshAll() }
+                }
         }
     }
 }

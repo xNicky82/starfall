@@ -363,6 +363,7 @@ final class Orbit {
         // the test friend drifts back out when its signal goes quiet
         if devSoul != nil, tab == .friends, engine.t - devCheckAt > 1 { devCheckAt = engine.t; devSignalChanged() }
         stepTabOrb(dt)
+        stepCompass()
         frame &+= 1
     }
 
@@ -401,6 +402,43 @@ final class Orbit {
 
     // MARK: Scenes
 
+    // MARK: Compass (Home)
+
+    @ObservationIgnored private(set) var compassIDs: [UUID] = []
+    /// Friends with a location, nearest first (at most 10).
+    private func compass() -> [(Soul, Social.Whereabouts)] {
+        guard online else { return [] }
+        return friends.compactMap { f in Social.shared.whereabouts[f.id].map { (f, $0) } }.sorted { $0.1.m < $1.1.m }.prefix(10).map { $0 }
+    }
+    /// Up the screen is the way you're facing.
+    private func compassAngle(_ w: Social.Whereabouts) -> Double {
+        (w.bearing - (Social.shared.heading ?? 0)) * .pi / 180 - .pi / 2
+    }
+    /// 10 m sits just outside your orb, 5 km near the edge of the screen (an oval, since the phone is tall). The label carries the real number.
+    private func compassSpot(_ w: Social.Whereabouts, angle: Double? = nil) -> SIMD2<Double> {
+        let t = max(0, min(1, log10(max(10, Double(w.m)) / 10) / log10(500)))
+        let a = angle ?? compassAngle(w)
+        return SIMD2(engine.cx + cos(a) * (0.24 + 0.1 * t), engine.cy + sin(a) * (0.3 + 0.22 * t))
+    }
+    @ObservationIgnored private var compassA: [UUID: Double] = [:]
+    func compassLabel(_ id: UUID) -> String? {
+        guard tab == .home, compassIDs.contains(id), let w = Social.shared.whereabouts[id] else { return nil }
+        return w.m < 1000 ? "\(w.m) m" : String(format: "%.1f km", Double(w.m) / 1000)
+    }
+    /// Every frame on Home: swing each friend round as the phone turns.
+    private func stepCompass() {
+        guard tab == .home, !attuning, story == nil, !compassIDs.isEmpty else { return }
+        for id in compassIDs {
+            guard let o = engine.get(id), let w = Social.shared.whereabouts[id] else { continue }
+            let want = compassAngle(w)
+            var a = compassA[id] ?? want, d = want - a
+            d = atan2(sin(d), cos(d)); a += d * 0.12
+            compassA[id] = a
+            let p = compassSpot(w, angle: a)
+            o.home = (p.x, p.y, 9)
+        }
+    }
+
     private struct Target { let soul: Soul; let r: Double; var pin: SIMD2<Double>? = nil; var at: SIMD2<Double>? = nil; var orbit: (a: Double, R: Double, dir: Double)? = nil }
 
     private func scene(_ targets: [Target]) {
@@ -408,7 +446,7 @@ final class Orbit {
         for o in engine.orbs where !o.anchor && !want.contains(o.id) { engine.remove(o.id) }
         for t in targets {
             let o = engine.add(t.soul, r: t.r, at: t.at)
-            o.tr = t.r; o.pin = t.pin; o.orbit = t.orbit; o.toward = nil
+            o.tr = t.r; o.pin = t.pin; o.orbit = t.orbit; o.toward = nil; o.home = nil
         }
     }
 
@@ -433,7 +471,12 @@ final class Orbit {
         switch tab {
         case .home:
             targetZoom = 1; setFieldRegion(1)
-            scene(homeField.compactMap { soul($0) }.map { Target(soul: $0, r: Orbit.radius(of: $0)) })
+            // friends sit around you in the real direction they are, turning as you turn; strangers drift in the middle
+            let near = compass()
+            compassIDs = near.map(\.0.id)
+            var ts = near.map { f, w in Target(soul: f, r: Orbit.radius(of: f) * 0.6, at: compassSpot(w)) }
+            ts += homeField.filter { !compassIDs.contains($0) }.compactMap { soul($0) }.map { Target(soul: $0, r: Orbit.radius(of: $0)) }
+            scene(ts)
         case .friends:
             let z = min(0.56, Double(size.width) / U * 0.5)
             targetZoom = z; setFieldRegion(z)

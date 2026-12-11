@@ -105,6 +105,13 @@ test('the whole social loop', async () => {
   assert.equal(samNear.via, 'location')
   assert.equal(samNear.near, 'very close')
   assert.equal(samNear.lat, undefined) // never a position
+  // friends get a distance and a direction, never coordinates; strangers get neither
+  const mine = await call('POST', '/api/presence', { lat: 43.6532, lng: -79.3732 }, nick.t) // ~800 m east of Sam
+  const sf = mine.body.friends.find((f: any) => f.id === sam.id)
+  assert.ok(sf.m > 700 && sf.m < 900, `distance ${sf.m}`)
+  assert.ok(sf.bearing > 260 && sf.bearing < 280, `bearing ${sf.bearing}`) // Sam is west
+  assert.equal(sf.lat, undefined)
+  assert.equal(loc.body.friends.length, 0) // Eve is nobody's friend yet
 
   // invite link: instant friends
   const inv = await call('POST', '/api/invites', {}, nick.t)

@@ -103,6 +103,8 @@ final class Orbit {
     var keyboard: CGFloat = 0
     /// Profile: the details sheet (photo, age, location...).
     var showDetails = false
+    /// Add friends sheet, opened from the + on any tab.
+    var addingFriends = false
     /// Open the details sheet straight into the photo picker (tapping your orb on Profile).
     @ObservationIgnored var pickPhoto = false
     @ObservationIgnored var profileScroll: CGFloat = 0

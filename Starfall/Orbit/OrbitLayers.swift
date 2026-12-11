@@ -22,13 +22,17 @@ struct HomeGlows: View {
                 }
             }
         }
+        .overlay(alignment: .top) {
+            OrbitHeader(orbit: orbit, title: " ", subtitle: "") { AddFriendsButton(orbit: orbit) }
+                .accessibilityHidden(false)
+        }
         .frame(width: orbit.size.width, height: orbit.size.height, alignment: .topLeading)
         .animation(.easeInOut(duration: 0.5), value: ids)
     }
 
     private func corner(_ i: Int) -> CGPoint {
         let w = orbit.size.width
-        let top = orbit.insets.top + 64, bottom = orbit.barTop - 58
+        let top = orbit.insets.top + 116, bottom = orbit.barTop - 58
         switch i {
         case 0: return CGPoint(x: 26, y: top)
         case 1: return CGPoint(x: w - 26, y: top)
@@ -70,25 +74,32 @@ struct GlowSpot: View {
 
 struct FriendsLayer: View {
     let orbit: Orbit
-    @State private var adding = false
 
     var body: some View {
-        OrbitHeader(orbit: orbit, title: "Friends", subtitle: "") {
-            if orbit.online {
-                Button { adding = true } label: {
-                    ZStack(alignment: .topTrailing) {
-                        Image(systemName: "plus").font(.app(17, .semibold)).foregroundStyle(OrbPalette.ink)
-                            .frame(width: 42, height: 42).glassCapsule()
-                        if !Social.shared.incoming.isEmpty {
-                            Circle().fill(Element.tide.color).frame(width: 10, height: 10).offset(x: -2, y: 2)
-                        }
-                    }
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Add friends")
+        OrbitHeader(orbit: orbit, title: "Friends", subtitle: "") { AddFriendsButton(orbit: orbit) }
+    }
+}
+
+/// The + that opens Add friends. Same place on Home, Friends and Inbox; left of the gear on Profile.
+struct AddFriendsButton: View {
+    let orbit: Orbit
+
+    var body: some View {
+        if orbit.online {
+            Button { orbit.addingFriends = true } label: {
+                Image(systemName: "plus").font(.system(size: 18, weight: .semibold)).foregroundStyle(OrbPalette.ink)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
             }
+            .buttonStyle(.plain)
+            .glassCapsule()
+            .overlay(alignment: .topTrailing) {
+                if !Social.shared.incoming.isEmpty {
+                    Circle().fill(Element.tide.color).frame(width: 10, height: 10).offset(x: -2, y: 2).allowsHitTesting(false)
+                }
+            }
+            .accessibilityLabel("Add friends")
         }
-        .sheet(isPresented: $adding) { AddFriendsSheet() }
     }
 }
 
@@ -117,7 +128,7 @@ struct InboxLayer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            OrbitHeader(orbit: orbit, title: "Inbox", subtitle: "") { EmptyView() }
+            OrbitHeader(orbit: orbit, title: "Inbox", subtitle: "") { AddFriendsButton(orbit: orbit) }
             Group {
                 if let id = orbit.threadID, let t = orbit.thread(id) {
                     ThreadPane(orbit: orbit, thread: t)

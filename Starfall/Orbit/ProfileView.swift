@@ -37,6 +37,7 @@ struct ProfileLayer: View {
             .onPreferenceChange(ProfileScrollKey.self) { y in orbit.setProfileScroll(-y) }
             .overlay(alignment: .top) {
                 OrbitHeader(orbit: orbit, title: "Profile", subtitle: "") {
+                    AddFriendsButton(orbit: orbit).padding(.trailing, 2)
                     Button { orbit.pickPhoto = false; orbit.showDetails = true } label: {
                         Image(systemName: "gearshape")
                             .font(.system(size: 19, weight: .medium))

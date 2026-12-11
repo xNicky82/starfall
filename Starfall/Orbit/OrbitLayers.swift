@@ -22,11 +22,10 @@ struct HomeGlows: View {
                 }
             }
         }
-        .overlay(alignment: .top) {
-            OrbitHeader(orbit: orbit, title: " ", subtitle: "") { AddFriendsButton(orbit: orbit) }
-                .accessibilityHidden(false)
-        }
         .frame(width: orbit.size.width, height: orbit.size.height, alignment: .topLeading)
+        .overlay(alignment: .topLeading) {
+            OrbitHeader(orbit: orbit, title: " ", subtitle: "") { AddFriendsButton(orbit: orbit) }
+        }
         .animation(.easeInOut(duration: 0.5), value: ids)
     }
 

@@ -48,6 +48,8 @@ final class Story {
     private var ringLetters: [Orb] = []
     private var row: [Orb] = []
     private var lastName = 0.0
+    /// Taps on letters: the first reads as a mistake, from the second they spell too.
+    private var letterTaps = 0
     // age
     private var br = 0.05
     private var bank: [Orb] = []
@@ -164,7 +166,7 @@ final class Story {
     private func until(_ f: () -> Bool) async throws { while !f() { try await Task.sleep(nanoseconds: 16_000_000) } }
     private func cap(_ text: String?, above: Bool = false) async throws {
         if let text, captionOn, caption == text { return }
-        if captionOn { captionOn = false; try await sleep(0.38) }
+        if captionOn { captionOn = false; try await sleep(0.5) }
         guard let text else { return }
         caption = text; captionAbove = above; captionOn = true
     }
@@ -241,11 +243,11 @@ final class Story {
         let rr = min(letterR * 1.25, room / (n * 1.86))
         return (rr, rr * 1.86, n * rr * 1.86)
     }
+    /// Thrown or tapped in: always the next letter, left to right. (Letters already in the row can still be dragged anywhere.)
     private func toRow(_ o: Orb) {
         ringLetters.removeAll { $0 === o }
-        let i = row.filter { $0.x < o.x }.count
         o.orbit = nil; o.inRow = true; o.free = true
-        row.insert(o, at: i)
+        row.append(o)
         lastName = clock; thump(0.35)
     }
     private func outOfRow(_ o: Orb) { row.removeAll { $0 === o }; o.inRow = false; engine.remove(o.id); lastName = clock; tick() }
@@ -257,9 +259,15 @@ final class Story {
     @MainActor private func sName() async throws {
         row = []; lastName = 0; nextTapped = false
         stage = .name
-        // your orb becomes the ring of letters
+        // your orb bursts into the ring of letters, all at once
+        letterTaps = 0
+        you?.tr = 0.12 * 1.3; thump(0.7)
+        try await sleep(0.16)
         you?.tr = 0
-        for i in letters.indices { spawnLetter(i); try await sleep(0.035) }
+        for i in letters.indices {
+            let o = spawnLetter(i), a = ringSlot(i).a + Double.random(in: -0.15...0.15)
+            o.vx = cos(a) * 0.55; o.vy = sin(a) * 0.55
+        }
         try await cap("What's your name")
         // the arrow orb moves you on; otherwise ten quiet seconds after the last letter
         try await until {
@@ -465,7 +473,7 @@ final class Story {
         arm(sol, ya, 0.95, 1.3); thump(0.5); try await sleep(1.1)
         arm(sol, ya, 0.25, 0.82); try await sleep(1.1)
         arm(sol, ya, 0.62, 1.05)
-        try await cap("Larger colours mean it’s a bigger part of you.")
+        try await cap("Colours change shape and size based on your interests")
         try await sleep(3); try await cap(nil)
         try await sleep(0.4); orbit.targetZoom = 1; orbit.targetCamX = 0; orbit.targetCamY = 0; try await sleep(1.3)
         try await cap("Different colours can mean different things.")
@@ -628,6 +636,7 @@ final class Story {
     @MainActor private func sContacts() async throws {
         stage = .contacts
         you?.tr = heroR * 0.72; orbit.targetZoom = 1; orbit.targetCamX = 0; orbit.targetCamY = 0
+        if let y = you { y.pin = SIMD2(y.x, y.y) } // only the little orbs crowd round Yes
         try await cap("Add your contacts?")
         contactsOn = true; contact = nil
         try await sleep(0.1)
@@ -652,7 +661,7 @@ final class Story {
             _ = try? await CNContactStore().requestAccess(for: .contacts)
         }
         for o in friendsOrbs { engine.remove(o.id) }
-        friendsOrbs = []
+        friendsOrbs = []; you?.pin = nil
         try await cap(nil); try await sleep(0.3)
     }
     func answerContacts(_ yes: Bool) { contact = yes; if yes { Resonator.shared.play(.snap) } }
@@ -757,7 +766,9 @@ final class Story {
                 else { row.removeAll { $0 === o }; row.insert(o, at: row.filter { $0.x < o.x }.count); lastName = clock }
                 return
             }
-            if hypot(o.x - c.x, o.y - c.y) < nameR - letterR * 2 {
+            let tap = !gr.moved && { letterTaps += 1; return letterTaps >= 2 }()
+            if !gr.moved && !tap { thump(0.25); return }
+            if tap || hypot(o.x - c.x, o.y - c.y) < nameR - letterR * 2 {
                 let i = o.letterIndex
                 toRow(o)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
@@ -828,7 +839,6 @@ struct StoryLayer: View {
                     .opacity(story.captionOn ? 1 : 0)
                     .offset(y: story.captionOn ? 0 : 10)
                     .animation(.easeOut(duration: 0.45), value: story.captionOn)
-                    .animation(.easeOut(duration: 0.45), value: c)
                     .allowsHitTesting(false)
             }
             // pencil arrow to your orb

@@ -87,6 +87,7 @@ struct AddFriendsSheet: View {
         }
         .foregroundStyle(OrbPalette.ink)
         .background(Color(red: 0.929, green: 0.929, blue: 0.922).ignoresSafeArea())
+        .presentationDetents([.fraction(0.62)])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(30)
         .task { invite = await social.invite(); await social.refreshFriends() }

@@ -43,9 +43,10 @@ struct ProfileLayer: View {
                             .font(.system(size: 19, weight: .medium))
                             .foregroundStyle(OrbPalette.ink)
                             .frame(width: 44, height: 44)
-                            .glassCapsule()
+                            .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
+                    .glassCapsule()
                     .accessibilityLabel("Settings")
                 }
                 .padding(.bottom, 14)
@@ -57,9 +58,6 @@ struct ProfileLayer: View {
             .frame(width: orbit.size.width, height: orbit.size.height, alignment: .top)
             .onChange(of: store.me) { _, _ in orbit.refreshMe() }
             .sheet(isPresented: $adding) { AddInterestsSheet(soul: soul) }
-            .sheet(isPresented: $orbit.showDetails) {
-                DetailsSheet(pickOnAppear: orbit.pickPhoto, onPlayOnboarding: { orbit.startStory() })
-            }
         }
     }
 

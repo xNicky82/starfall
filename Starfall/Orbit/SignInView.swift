@@ -15,29 +15,55 @@ struct SignInView: View {
     @State private var breathe = false
     @FocusState private var focused: Bool
 
+    // first launch: darkness, "Welcome to Starfall", the dark shrinks into the orb, the words retype themselves
+    @AppStorage("introSeen") private var introSeen = false
+    @State private var intro = !UserDefaults.standard.bool(forKey: "introSeen")
+    @State private var dark: CGFloat = 1        // 1 = the whole screen, 0 = just the orb
+    @State private var typed = "Welcome to Starfall"
+    @State private var caret = false
+    @State private var caretBlink = false
+    @State private var introDone = false
+
     var body: some View {
+        GeometryReader { geo in
         ZStack {
             OrbPalette.ground.ignoresSafeArea()
             VStack(spacing: 0) {
                 Spacer(minLength: 40)
-                Circle().fill(OrbPalette.ink)
-                    .frame(width: 118, height: 118)
-                    .shadow(color: .black.opacity(0.2), radius: 22, y: 16)
-                    .scaleEffect(breathe ? 1.04 : 0.97)
-                    .scaleEffect(busy ? 0.9 : 1)
-                    .animation(.spring(response: 0.4, dampingFraction: 0.7), value: busy)
-                Text(step == .phone ? "What's your number?" : "Enter the code")
-                    .font(.display(28)).tracking(-0.3)
-                    .foregroundStyle(OrbPalette.ink)
-                    .padding(.top, 44)
-                    .contentTransition(.opacity)
+                ZStack {
+                    Circle().fill(OrbPalette.ink)
+                        .frame(width: 118, height: 118)
+                        .shadow(color: .black.opacity(0.2), radius: 22, y: 16)
+                        .scaleEffect(breathe ? 1.04 : 0.97)
+                        .scaleEffect(busy ? 0.9 : 1)
+                        .animation(.spring(response: 0.4, dampingFraction: 0.7), value: busy)
+                        .opacity(intro && dark > 0 ? 0 : 1)
+                    if intro {
+                        Circle().fill(OrbPalette.ink)
+                            .frame(width: 118, height: 118)
+                            .scaleEffect(1 + dark * (hypot(geo.size.width, geo.size.height) * 2.4 / 118))
+                            .allowsHitTesting(false)
+                    }
+                }
+                .zIndex(0)
+                HStack(spacing: 2) {
+                    Text(intro ? typed : step == .phone ? (introDone ? "My number is..." : "What's your phone number?") : "Enter the code")
+                    if caret { Rectangle().frame(width: 2, height: 28).opacity(caretBlink ? 0 : 1) }
+                }
+                .font(.display(28)).tracking(-0.3)
+                .foregroundStyle(intro ? Color.white : OrbPalette.ink)
+                .blendMode(intro ? .difference : .normal) // white on the dark, dark on the light, right where the edge passes
+                .padding(.top, 44)
+                .zIndex(1)
                 field
                     .padding(.top, 26)
+                    .opacity(intro ? 0 : 1)
                 Text(error ?? " ")
                     .font(.app(14, .medium)).foregroundStyle(Element.ember.color)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 320, minHeight: 40, alignment: .top)
                     .padding(.top, 12)
+                    .opacity(intro ? 0 : 1)
                 if step == .code {
                     HStack(spacing: 18) {
                         Button("Change number") { withAnimation { step = .phone; code = ""; error = nil } }
@@ -51,12 +77,42 @@ struct SignInView: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 24)
+            if intro {
+                Text("An Open Interactions Project")
+                    .font(.app(12, .medium)).tracking(0.4)
+                    .foregroundStyle(OrbPalette.paper.opacity(0.55))
+                    .opacity(dark > 0.5 ? 1 : 0)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .padding(.bottom, 26)
+                    .allowsHitTesting(false)
+            }
         }
+        }
+        .statusBarHidden(intro && dark > 0.5)
         .onAppear {
             withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true)) { breathe = true }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { focused = true }
+            if intro { Task { await playIntro() } }
+            else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { focused = true } }
         }
         .animation(.easeInOut(duration: 0.3), value: step)
+    }
+
+    @MainActor private func playIntro() async {
+        func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
+        await wait(2.6)
+        withAnimation(.timingCurve(0.7, 0, 0.25, 1, duration: 1.4)) { dark = 0 }
+        await wait(2.0)
+        caret = true
+        Task { while caret { try? await Task.sleep(for: .milliseconds(500)); caretBlink.toggle() } }
+        await wait(0.5)
+        while !typed.isEmpty { typed.removeLast(); await wait(0.038) }
+        await wait(0.28)
+        for ch in "My number is..." { typed.append(ch); Resonator.shared.tick(); await wait(ch == "." ? 0.16 : 0.07) }
+        await wait(0.5)
+        caret = false; introDone = true; introSeen = true
+        withAnimation(.easeInOut(duration: 0.45)) { intro = false }
+        try? await Task.sleep(for: .seconds(0.3))
+        focused = true
     }
 
     private var field: some View {

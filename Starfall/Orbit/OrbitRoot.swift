@@ -47,6 +47,8 @@ struct OrbitRoot: View {
     }
 }
 
+enum StageSheet: String, Identifiable { case addFriends, details; var id: String { rawValue } }
+
 struct OrbitStage: View {
     let orbit: Orbit
 
@@ -100,7 +102,14 @@ struct OrbitStage: View {
             }
         }
         .frame(width: orbit.size.width, height: orbit.size.height)
-        .sheet(isPresented: Binding(get: { orbit.addingFriends }, set: { orbit.addingFriends = $0 })) { AddFriendsSheet() }
+        // every sheet the tabs open is presented here, once, so a button deep in a layer can't lose it
+        .sheet(item: Binding(get: { orbit.addingFriends ? StageSheet.addFriends : orbit.showDetails ? StageSheet.details : nil },
+                             set: { if $0 == nil { orbit.addingFriends = false; orbit.showDetails = false } })) { s in
+            switch s {
+            case .addFriends: AddFriendsSheet()
+            case .details: DetailsSheet(pickOnAppear: orbit.pickPhoto, onPlayOnboarding: { orbit.startStory() })
+            }
+        }
         .animation(.easeInOut(duration: 0.35), value: orbit.tab)
         .animation(.spring(response: 0.45, dampingFraction: 0.85), value: orbit.sheet)
         .animation(.easeInOut(duration: 0.3), value: orbit.toast)

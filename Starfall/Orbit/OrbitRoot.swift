@@ -100,6 +100,7 @@ struct OrbitStage: View {
             }
         }
         .frame(width: orbit.size.width, height: orbit.size.height)
+        .sheet(isPresented: Binding(get: { orbit.addingFriends }, set: { orbit.addingFriends = $0 })) { AddFriendsSheet() }
         .animation(.easeInOut(duration: 0.35), value: orbit.tab)
         .animation(.spring(response: 0.45, dampingFraction: 0.85), value: orbit.sheet)
         .animation(.easeInOut(duration: 0.3), value: orbit.toast)

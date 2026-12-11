@@ -414,11 +414,13 @@ final class Orbit {
     private func compassAngle(_ w: Social.Whereabouts) -> Double {
         (w.bearing - (Social.shared.heading ?? 0)) * .pi / 180 - .pi / 2
     }
-    /// 10 m sits just outside your orb, 5 km at the edge of the screen. The label carries the real number.
-    private func compassR(_ m: Int) -> Double {
-        let t = max(0, min(1, log10(max(10, Double(m)) / 10) / log10(500)))
-        return 0.26 + 0.15 * t
+    /// 10 m sits just outside your orb, 5 km near the edge of the screen (an oval, since the phone is tall). The label carries the real number.
+    private func compassSpot(_ w: Social.Whereabouts, angle: Double? = nil) -> SIMD2<Double> {
+        let t = max(0, min(1, log10(max(10, Double(w.m)) / 10) / log10(500)))
+        let a = angle ?? compassAngle(w)
+        return SIMD2(engine.cx + cos(a) * (0.24 + 0.1 * t), engine.cy + sin(a) * (0.3 + 0.22 * t))
     }
+    @ObservationIgnored private var compassA: [UUID: Double] = [:]
     func compassLabel(_ id: UUID) -> String? {
         guard tab == .home, compassIDs.contains(id), let w = Social.shared.whereabouts[id] else { return nil }
         return w.m < 1000 ? "\(w.m) m" : String(format: "%.1f km", Double(w.m) / 1000)
@@ -427,12 +429,13 @@ final class Orbit {
     private func stepCompass() {
         guard tab == .home, !attuning, story == nil, !compassIDs.isEmpty else { return }
         for id in compassIDs {
-            guard let o = engine.get(id), let w = Social.shared.whereabouts[id], var ob = o.orbit else { continue }
-            var d = compassAngle(w) - ob.a
-            d = atan2(sin(d), cos(d))
-            ob.a += d * 0.12
-            ob.R = compassR(w.m)
-            o.orbit = ob
+            guard let o = engine.get(id), let w = Social.shared.whereabouts[id] else { continue }
+            let want = compassAngle(w)
+            var a = compassA[id] ?? want, d = want - a
+            d = atan2(sin(d), cos(d)); a += d * 0.12
+            compassA[id] = a
+            let p = compassSpot(w, angle: a)
+            o.home = (p.x, p.y, 9)
         }
     }
 
@@ -443,7 +446,7 @@ final class Orbit {
         for o in engine.orbs where !o.anchor && !want.contains(o.id) { engine.remove(o.id) }
         for t in targets {
             let o = engine.add(t.soul, r: t.r, at: t.at)
-            o.tr = t.r; o.pin = t.pin; o.orbit = t.orbit; o.toward = nil
+            o.tr = t.r; o.pin = t.pin; o.orbit = t.orbit; o.toward = nil; o.home = nil
         }
     }
 
@@ -471,7 +474,7 @@ final class Orbit {
             // friends sit around you in the real direction they are, turning as you turn; strangers drift in the middle
             let near = compass()
             compassIDs = near.map(\.0.id)
-            var ts = near.map { f, w in Target(soul: f, r: Orbit.radius(of: f) * 0.82, orbit: (a: compassAngle(w), R: compassR(w.m), dir: 0)) }
+            var ts = near.map { f, w in Target(soul: f, r: Orbit.radius(of: f) * 0.6, at: compassSpot(w)) }
             ts += homeField.filter { !compassIDs.contains($0) }.compactMap { soul($0) }.map { Target(soul: $0, r: Orbit.radius(of: $0)) }
             scene(ts)
         case .friends:

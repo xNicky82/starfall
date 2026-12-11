@@ -187,8 +187,10 @@ struct OrbLabels: View {
                 let k = CGFloat(o.tr > 0 ? min(1, o.r / o.tr) : 0)
                 let p = orbit.toScreen(o.x, o.y + o.r)
                 let visible = show && o.alive && o.pin == nil
+                let far = o.anchor ? nil : orbit.compassLabel(o.id)
                 OrbPill(name: o.anchor ? "You" : o.soul.name,
-                        pct: (o.anchor || compact) ? nil : orbit.pct(o.soul),
+                        pct: (o.anchor || compact || far != nil) ? nil : orbit.pct(o.soul),
+                        tag: far,
                         selected: orbit.sheet == .person(o.id))
                     .scaleEffect(sc * (0.6 + 0.4 * k), anchor: .top)
                     .position(x: p.x, y: p.y + 8 + 14 * sc)
@@ -203,6 +205,7 @@ struct OrbLabels: View {
 struct OrbPill: View {
     let name: String
     let pct: Int?
+    var tag: String? = nil
     let selected: Bool
 
     var body: some View {
@@ -216,6 +219,9 @@ struct OrbPill: View {
                     .padding(.horizontal, 7).padding(.vertical, 4)
                     .foregroundStyle(bg)
                     .background(fg, in: Capsule())
+            }
+            if let tag {
+                Text(tag).font(.app(12, .medium)).monospacedDigit().opacity(0.7)
             }
         }
         .foregroundStyle(fg)

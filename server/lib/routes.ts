@@ -69,7 +69,13 @@ function meters(aLat: number, aLng: number, bLat: number, bLng: number) {
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(aLat * t) * Math.cos(bLat * t) * Math.sin(dLng / 2) ** 2
   return 2 * r * Math.asin(Math.sqrt(h))
 }
-/** Never an exact distance: only a band. */
+/** Degrees clockwise from north, from a toward b. */
+function bearing(aLat: number, aLng: number, bLat: number, bLng: number) {
+  const t = Math.PI / 180, y = Math.sin((bLng - aLng) * t) * Math.cos(bLat * t)
+  const x = Math.cos(aLat * t) * Math.sin(bLat * t) - Math.sin(aLat * t) * Math.cos(bLat * t) * Math.cos((bLng - aLng) * t)
+  return (Math.atan2(y, x) / t + 360) % 360
+}
+/** Strangers never get an exact distance: only a band. */
 function band(m: number) { return m < 150 ? 'very close' : m < 600 ? 'close' : m < 1500 ? 'nearby' : 'around' }
 function ouiBand(rssi: number) { return rssi > -55 ? 'right here' : rssi > -72 ? 'very close' : 'close' }
 
@@ -241,7 +247,8 @@ export const routes: Route[] = [
     const me = c.me(), b = c.body ?? {}
     const lat = Number(b.lat), lng = Number(b.lng)
     const located = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180
-    if (located) await sql('update users set lat = $1, lng = $2, located_at = now() where id = $3', [Math.round(lat * 1000) / 1000, Math.round(lng * 1000) / 1000, me])
+    // kept precise so friends can walk to each other; nobody is ever sent these numbers, only a distance and a direction
+    if (located) await sql('update users set lat = $1, lng = $2, located_at = now() where id = $3', [Math.round(lat * 1e5) / 1e5, Math.round(lng * 1e5) / 1e5, me])
     const found = new Map<string, { u: Row; via: string; near: string; order: number }>()
     const ouis = (Array.isArray(b.ouis) ? b.ouis : []).slice(0, 40)
     const tokens = ouis.map((o: any) => String(o?.token ?? '').toLowerCase()).filter((t: string) => /^[0-9a-f]{16}$/.test(t))
@@ -263,7 +270,17 @@ export const routes: Route[] = [
       }
     }
     const list = [...found.values()].sort((x, y) => x.order - y.order).slice(0, 30)
-    return { people: await Promise.all(list.map(async f => ({ ...profile(f.u, await relation(me, f.u.id)), via: f.via, near: f.near }))) }
+    // friends: how far and which way, from wherever you last were (live while the app is open, every few hundred metres otherwise)
+    const here = located ? { lat, lng } : await one('select lat, lng from users where id = $1 and lat is not null', [me])
+    const friends = []
+    if (here) {
+      const rows = await sql(`select u.id, u.lat, u.lng, extract(epoch from now() - u.located_at)::int as ago from friendships f
+                              join users u on u.id = case when f.a = $1 then f.b else f.a end
+                              where (f.a = $1 or f.b = $1) and f.status = 'accepted' and u.lat is not null
+                              and u.located_at > now() - interval '24 hours'`, [me])
+      for (const u of rows) friends.push({ id: u.id, m: Math.round(meters(here.lat, here.lng, u.lat, u.lng)), bearing: Math.round(bearing(here.lat, here.lng, u.lat, u.lng)), ago: u.ago })
+    }
+    return { friends, people: await Promise.all(list.map(async f => ({ ...profile(f.u, await relation(me, f.u.id)), via: f.via, near: f.near }))) }
   }),
 
   // --- conversations

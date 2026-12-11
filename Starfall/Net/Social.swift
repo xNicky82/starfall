@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import CoreLocation
+import UIKit
 import Contacts
 import CryptoKit
 import UIKit
@@ -32,11 +33,21 @@ final class Social: NSObject {
     @ObservationIgnored private lazy var location: CLLocationManager = {
         let m = CLLocationManager()
         m.delegate = self
-        m.desiredAccuracy = kCLLocationAccuracyHundredMeters
-        m.distanceFilter = 100
+        m.desiredAccuracy = kCLLocationAccuracyBest
+        m.distanceFilter = 5
+        m.headingFilter = 2
+        m.pausesLocationUpdatesAutomatically = false
         return m
     }()
     @ObservationIgnored private var lastFix: CLLocation?
+    @ObservationIgnored private var lastSent: (at: Date, fix: CLLocation?) = (.distantPast, nil)
+    @ObservationIgnored private var foreground = true
+
+    /// Each friend who has shared a location in the last day: how far, and which way (degrees clockwise from north).
+    struct Whereabouts: Decodable, Hashable { let id: UUID; let m: Int; let bearing: Double; let ago: Int }
+    var whereabouts: [UUID: Whereabouts] = [:]
+    /// Which way the phone is facing, degrees clockwise from north. Read every frame by Home's compass.
+    @ObservationIgnored var heading: Double?
 
     var all: [Person] {
         var seen = Set<UUID>(), out: [Person] = []
@@ -57,12 +68,14 @@ final class Social: NSObject {
                 if n % 6 == 0 { await self.refreshFriends() }
                 await self.refreshThreads()
                 if let t = self.openThread { await self.refreshMessages(t) }
-                if self.homeOpen && n % 3 == 0 { await self.refreshNearby() }
+                if n % 3 == 0 { await self.refreshNearby() }
                 n += 1
                 try? await Task.sleep(for: .seconds(self.openThread != nil ? 3 : 5))
             }
         }
         if let code = pendingInvite { pendingInvite = nil; Task { await redeem(code) } }
+        foreground = UIApplication.shared.applicationState != .background
+        startLocation()
     }
     func stop() {
         loop?.cancel(); loop = nil
@@ -71,7 +84,7 @@ final class Social: NSObject {
     }
     /// Right now, not at the next tick (back in the app, a push arrived).
     func refreshAll() {
-        Task { await refreshFriends(); await refreshThreads(); if homeOpen { await refreshNearby() } }
+        Task { await refreshFriends(); await refreshThreads(); await refreshNearby() }
     }
     private func changed() { DispatchQueue.main.async { self.onChange?() } }
 
@@ -158,26 +171,49 @@ final class Social: NSObject {
 
     // MARK: Nearby
 
-    /// Home is on screen: look around (OUI and location) every few seconds.
+    /// Location is always on for now (friends' compass); Home only changes how often we look around.
     func setHomeOpen(_ open: Bool) {
         homeOpen = open
-        if open {
-            switch location.authorizationStatus {
-            case .notDetermined: location.requestWhenInUseAuthorization()
-            case .authorizedWhenInUse, .authorizedAlways: location.startUpdatingLocation()
-            default: break
-            }
-            Task { await refreshNearby() }
+        if open { Task { await refreshNearby() } }
+    }
+    private func startLocation() {
+        switch location.authorizationStatus {
+        case .notDetermined: location.requestAlwaysAuthorization()
+        case .authorizedWhenInUse:
+            location.requestAlwaysAuthorization() // iOS asks to upgrade to Always once, later
+            follow()
+        case .authorizedAlways: follow()
+        default: break
+        }
+    }
+    /// Open: precise and live, with the compass. Closed: only big moves (about 500 m), which wake the app to tell friends.
+    private func follow() {
+        if foreground {
+            location.stopMonitoringSignificantLocationChanges()
+            location.startUpdatingLocation()
+            if CLLocationManager.headingAvailable() { location.startUpdatingHeading() }
         } else {
             location.stopUpdatingLocation()
+            location.stopUpdatingHeading()
+            if location.authorizationStatus == .authorizedAlways { location.startMonitoringSignificantLocationChanges() }
         }
+    }
+    func setForeground(_ on: Bool) {
+        foreground = on
+        guard Session.shared.signedIn, !Session.shared.offline else { return }
+        let s = location.authorizationStatus
+        if s == .authorizedAlways || s == .authorizedWhenInUse { follow() }
     }
     @MainActor func refreshNearby() async {
         struct Seen: Encodable { let token: String; let rssi: Int }
         struct Up: Encodable { let lat: Double?; let lng: Double?; let ouis: [Seen] }
         let ouis = OUILink.shared.nearbyNow.map { Seen(token: $0.id, rssi: $0.rssi) }
         let fix = lastFix.flatMap { Date().timeIntervalSince($0.timestamp) < 600 ? $0 : nil }
-        guard let r = try? await API.call("POST", "presence", Up(lat: fix?.coordinate.latitude, lng: fix?.coordinate.longitude, ouis: ouis), as: People.self) else { return }
+        struct Presence: Decodable { let people: [Person]; let friends: [Whereabouts]? }
+        lastSent = (Date(), fix)
+        guard let r = try? await API.call("POST", "presence", Up(lat: fix?.coordinate.latitude, lng: fix?.coordinate.longitude, ouis: ouis), as: Presence.self) else { return }
+        let w = Dictionary((r.friends ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        if w != whereabouts { whereabouts = w; changed() }
         let before = nearby.map(\.id)
         nearby = r.people
         // OUIs side by side: offer to add them, once
@@ -265,13 +301,27 @@ final class Social: NSObject {
 
 extension Social: CLLocationManagerDelegate {
     func locationManagerDidChangeAuthorization(_ m: CLLocationManager) {
-        if homeOpen, m.authorizationStatus == .authorizedWhenInUse || m.authorizationStatus == .authorizedAlways { m.startUpdatingLocation() }
+        if m.authorizationStatus == .authorizedWhenInUse || m.authorizationStatus == .authorizedAlways, Session.shared.signedIn { follow() }
     }
     func locationManager(_ m: CLLocationManager, didUpdateLocations locs: [CLLocation]) {
-        guard let l = locs.last else { return }
-        let moved = lastFix.map { l.distance(from: $0) > 80 } ?? true
+        guard let l = locs.last, l.horizontalAccuracy >= 0 else { return }
         lastFix = l
-        if moved && homeOpen { Task { await refreshNearby() } }
+        // tell the server when you've moved a little (every few seconds at most), or on any background wake
+        let since = Date().timeIntervalSince(lastSent.at)
+        let moved = lastSent.fix.map { l.distance(from: $0) } ?? .infinity
+        if !foreground {
+            Task { @MainActor in
+                let id = UIApplication.shared.beginBackgroundTask()
+                await self.refreshNearby()
+                UIApplication.shared.endBackgroundTask(id)
+            }
+        } else if (moved > 8 && since > 4) || since > 30 {
+            Task { await refreshNearby() }
+        }
+    }
+    func locationManager(_ m: CLLocationManager, didUpdateHeading h: CLHeading) {
+        guard h.headingAccuracy >= 0 else { return }
+        heading = h.trueHeading >= 0 ? h.trueHeading : h.magneticHeading
     }
 }
 

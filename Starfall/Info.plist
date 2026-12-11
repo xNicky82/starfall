@@ -22,8 +22,10 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>NSContactsUsageDescription</key>
 	<string>Starfall looks for friends who are already here. Only scrambled versions of their numbers leave your phone.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Starfall keeps your friends' compass pointing at you when the app is closed, updating every few hundred metres. They see a distance and a direction, never your exact spot.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>When no OUI is around, Starfall uses your rough location to show people near you. Nobody sees where you are.</string>
+	<string>Your friends see how far away you are and which way to walk to find you, never your exact spot. Strangers nearby only see a rough distance.</string>
 	<key>StarfallServer</key>
 	<string>https://starfall-puce.vercel.app</string>
 	<key>CFBundleURLTypes</key>

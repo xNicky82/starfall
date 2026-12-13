@@ -96,6 +96,8 @@ test('the whole social loop', async () => {
   // OUI and location presence
   assert.equal((await call('PUT', '/api/me/oui', { token: '0011223344556677' }, nick.t)).status, 200)
   const near = await call('POST', '/api/presence', { ouis: [{ token: '0011223344556677', rssi: -50 }] }, eve.t)
+  assert.equal((await call('GET', '/api/friends', undefined, sam.t)).body.friends[0].oui, '0011223344556677') // friends see your OUI
+  assert.equal(near.body.people[0].oui, undefined) // strangers never do
   assert.equal(near.body.people[0].id, nick.id)
   assert.equal(near.body.people[0].via, 'oui')
   assert.equal(near.body.people[0].near, 'right here')

@@ -16,6 +16,7 @@
 		471B55D2843F16E717025393 /* Resonator.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCBB81CA0B72256D4359CDEA /* Resonator.swift */; };
 		4EC3AF0FBA2FA1A4C1303AED /* Orbit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 823F01F6926FA9E308A9DBC1 /* Orbit.swift */; };
 		5400EE6FFD2E0BBA47E98E8D /* AboutYou.swift in Sources */ = {isa = PBXBuildFile; fileRef = D712D15F4F32C3A0FBF9CC4C /* AboutYou.swift */; };
+		5611C57ACCF7E06063ACDBAB /* Compass.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5237CA8BE9E390B01AA4834B /* Compass.swift */; };
 		5C2B078B52817C255D872EC9 /* OUIPairSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFA2888DE100D2202202D410 /* OUIPairSheet.swift */; };
 		5C3866AB4CCC09A566D90BBF /* Soul.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2BE3B5705A016E3B267FEBD /* Soul.swift */; };
 		78A226287B51D5BF8385B1A1 /* Resonance.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8D6B348690874712D060393 /* Resonance.swift */; };
@@ -79,6 +80,7 @@
 		4357692CE2577E68E2CB6A9D /* OrbitCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrbitCard.swift; sourceTree = "<group>"; };
 		4CF478DE5984DAC834354CC5 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		4DCB83B0B69DA26A12B40955 /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileView.swift; sourceTree = "<group>"; };
+		5237CA8BE9E390B01AA4834B /* Compass.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Compass.swift; sourceTree = "<group>"; };
 		56B6BA0DE0381E7EE4D2F5C1 /* AlbertSans-SemiBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "AlbertSans-SemiBold.ttf"; sourceTree = "<group>"; };
 		587540624CCB817BCB27F1A5 /* Starfall.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Starfall.entitlements; sourceTree = "<group>"; };
 		695D37B118DFBB7038E1CF05 /* AddFriendsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddFriendsSheet.swift; sourceTree = "<group>"; };
@@ -119,6 +121,7 @@
 			isa = PBXGroup;
 			children = (
 				24CE14B82153B0889EDD9AE8 /* API.swift */,
+				5237CA8BE9E390B01AA4834B /* Compass.swift */,
 				EB3641BA8D4DA70E7C14FD6B /* Session.swift */,
 				FB1960122AB4873CE503FCF8 /* Social.swift */,
 			);
@@ -382,6 +385,7 @@
 				FFD479BD6E14E32031856525 /* AddFriendsSheet.swift in Sources */,
 				EC951797C8062A4D4364C8B2 /* AttuneLayer.swift in Sources */,
 				A96D08982D988A373861D7DD /* Catalog.swift in Sources */,
+				5611C57ACCF7E06063ACDBAB /* Compass.swift in Sources */,
 				DA2FF1F28912E5D7C2E59326 /* DetailsSheet.swift in Sources */,
 				CA29C938B235DA925CE9DBB9 /* HorizontalDrag.swift in Sources */,
 				AF831799422E8A3C37BFB3B2 /* OUILink.swift in Sources */,

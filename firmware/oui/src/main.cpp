@@ -16,15 +16,27 @@
 //  0005 Gesture    notify            0x01 = BOOT tapped
 //  0006 Encounter  notify            [8 byte token][i8 rssi] for each OUI heard nearby
 //  0007 Info       read              [u8 firmware version][u8 state] state: 0 free, 1 yours, 2 someone else's
+//  0008 Friends    write             [u8 n] n x [8 byte owner token]: your friends' OUIs (up to 16, kept in flash)
 //  Advertising: service UUID + short name "OUI". Scan response: name "OUI-XXXX" + manufacturer data
-//  [0xFF 0xFF 'O' 'U' version][8 byte owner token] (only once it has an owner).
+//  [0xFF 0xFF 'O' 'U' version][8 byte owner token][i8 signal at 1 m] (only once it has an owner).
+//
+// Firmware 2: friends and distance
+//  - The app writes your friends' OUI tokens (0008). They're kept in flash, so the board knows its friends
+//    with the phone switched off.
+//  - Every board advertises its own signal strength at 1 m (calibrate with the serial command c), so whoever
+//    hears it can turn signal into metres. Encounters (0006) now carry [8 token][i8 rssi][i8 signal at 1 m][u8 flags],
+//    flags bit 0 = a friend. Older apps read the first 9 bytes as before.
+//  - Signals are smoothed with a small Kalman filter, and friends are reported every 300 ms (others 1.5 s) so the
+//    app's compass and distance stay live up close.
+//  - A friend arriving gets its own greeting, and the heartbeat follows the nearest friend first: one beat every
+//    1.8 s at 20 m, quickening to a near-steady glow within a metre. That works with or without the phone.
 
 #include <Arduino.h>
 #include <NimBLEDevice.h>
 #include <Preferences.h>
 #include <esp_system.h>
 
-static const uint8_t FW_VERSION = 1;
+static const uint8_t FW_VERSION = 2;
 
 #define SVC_UUID       "53544641-4c4c-0000-0000-000000000001"
 #define SCORE_UUID     "53544641-4c4c-0000-0000-000000000002"
@@ -32,6 +44,7 @@ static const uint8_t FW_VERSION = 1;
 #define GESTURE_UUID   "53544641-4c4c-0000-0000-000000000005"
 #define ENCOUNTER_UUID "53544641-4c4c-0000-0000-000000000006"
 #define INFO_UUID      "53544641-4c4c-0000-0000-000000000007"
+#define FRIENDS_UUID   "53544641-4c4c-0000-0000-000000000008"
 
 // Pins on the DevKit V1
 static const int PIN_LED = 2;    // the blue on-board LED
@@ -50,6 +63,11 @@ volatile bool claimed = false;          // this connection proved it is the owne
 volatile bool advDirty = true;          // rebuild advertising on the next loop
 volatile bool encounterSubscribed = false;
 char deviceName[12] = "OUI";
+int8_t txAt1m = -52;                     // this board's signal at 1 m, as another board hears it (serial c calibrates)
+static const int MAX_FRIENDS = 16;
+uint8_t friendTokens[MAX_FRIENDS][8];
+int friendCount = 0;
+portMUX_TYPE friendMux = portMUX_INITIALIZER_UNLOCKED;
 
 NimBLEServer *server = nullptr;
 NimBLECharacteristic *chrGesture = nullptr, *chrEncounter = nullptr, *chrInfo = nullptr;
@@ -96,6 +114,7 @@ void patternPaired()    { playLocal({ {0, 255, 180, 0}, {140, 160, 120, 0}, {300
 void patternForgotten() { playLocal({ {0, 200, 255, 0}, {120, 200, 255, 0}, {240, 200, 255, 0}, {360, 200, 255, 0} }); }
 void patternEncounter() { playLocal({ {0, 230, 60, 0}, {170, 150, 40, 0} }); }
 void patternWave()      { playLocal({ {0, 180, 150, 0} }); }
+void patternFriend()    { playLocal({ {0, 200, 90, 0}, {160, 200, 90, 0}, {320, 140, 40, 600} }); } // three warm pulses
 
 // Brightness (0-255) the score wants right now, or -1 when it has finished.
 int scoreLevel(uint32_t now) {
@@ -147,15 +166,36 @@ void updateInfo() {
   if (chrInfo) chrInfo->setValue(v, 2);
 }
 
+// ---------------------------------------------------------------- friends
+
+bool isFriend(const uint8_t *token) {
+  bool f = false;
+  portENTER_CRITICAL(&friendMux);
+  for (int i = 0; i < friendCount && !f; i++) f = memcmp(friendTokens[i], token, 8) == 0;
+  portEXIT_CRITICAL(&friendMux);
+  return f;
+}
+void saveFriends() {
+  prefs.putUChar("nf", (uint8_t)friendCount);
+  prefs.putBytes("friends", friendTokens, sizeof friendTokens);
+}
+
+// signal at distance: log-distance path loss, n = 2.2 (a room, a street, a person or two in the way)
+float metresFrom(float rssi, int8_t tx) { return powf(10.0f, (tx - rssi) / 22.0f); }
+
 // ---------------------------------------------------------------- encounters (other OUIs nearby)
 
-struct Seen { uint8_t token[8]; int8_t rssi; uint32_t heard; uint32_t told; bool used; };
+// est/var: a one-dimensional Kalman filter on the signal. Bluetooth RSSI jumps 5 to 10 dB sample to sample;
+// this keeps it steady without lagging when someone actually walks toward you.
+struct Seen { uint8_t token[8]; int8_t rssi; int8_t tx; float est, var; bool friendly; uint32_t heard; uint32_t told; bool used; };
 static const int MAX_SEEN = 24;
 Seen seen[MAX_SEEN];
 portMUX_TYPE seenMux = portMUX_INITIALIZER_UNLOCKED;
 volatile bool newcomer = false;
+volatile bool friendArrived = false;
 
-void heard(const uint8_t *token, int rssi) {
+void heard(const uint8_t *token, int rssi, int8_t tx) {
+  bool friendly = isFriend(token);
   uint32_t now = millis();
   portENTER_CRITICAL(&seenMux);
   int slot = -1, oldest = 0;
@@ -166,14 +206,22 @@ void heard(const uint8_t *token, int rssi) {
   }
   if (slot >= 0) {
     Seen &s = seen[slot];
-    if (now - s.heard > 60000) newcomer = true; // back after a minute away counts as arriving again
-    s.rssi = (int8_t)((s.rssi * 3 + rssi) / 4);
+    if (now - s.heard > 60000) { newcomer = true; if (friendly) friendArrived = true; } // back after a minute away counts as arriving again
+    float dt = (now - s.heard) / 1000.0f;
+    s.var += 0.8f + dt * 4.0f;                 // the longer since we heard it, the less we trust the old estimate
+    float k = s.var / (s.var + 16.0f);         // measurement noise ~4 dB
+    s.est += k * (rssi - s.est);
+    s.var *= (1 - k);
+    s.rssi = (int8_t)lroundf(s.est);
+    s.tx = tx; s.friendly = friendly;
     s.heard = now;
   } else {
     int i = slot <= -2 ? -2 - slot : oldest;
     memcpy(seen[i].token, token, 8);
-    seen[i].rssi = rssi; seen[i].heard = now; seen[i].told = 0; seen[i].used = true;
+    seen[i].rssi = rssi; seen[i].est = rssi; seen[i].var = 16; seen[i].tx = tx; seen[i].friendly = friendly;
+    seen[i].heard = now; seen[i].told = 0; seen[i].used = true;
     newcomer = true;
+    if (friendly) friendArrived = true;
   }
   portEXIT_CRITICAL(&seenMux);
 }
@@ -187,7 +235,9 @@ class ScanCallbacks : public NimBLEScanCallbacks {
     if (p[0] != 0xFF || p[1] != 0xFF || p[2] != 'O' || p[3] != 'U') return;
     const uint8_t *token = p + 5;
     if (tokenIsZero(token) || (hasOwner && memcmp(token, owner, 8) == 0)) return;
-    heard(token, d->getRSSI());
+    int8_t tx = m.size() >= 14 ? (int8_t)p[13] : -52;   // firmware 1 boards don't say; assume the default
+    if (tx > -20 || tx < -100) tx = -52;
+    heard(token, d->getRSSI(), tx);
   }
   void onScanEnd(const NimBLEScanResults &results, int reason) override {
     NimBLEDevice::getScan()->start(0, false, true); // keep listening, always
@@ -246,6 +296,22 @@ class OwnerCallbacks : public NimBLECharacteristicCallbacks {
   }
 } ownerCallbacks;
 
+class FriendsCallbacks : public NimBLECharacteristicCallbacks {
+  void onWrite(NimBLECharacteristic *c, NimBLEConnInfo &info) override {
+    if (!claimed) return;                 // only the owner says who its friends are
+    NimBLEAttValue v = c->getValue();
+    if (v.size() < 1) return;
+    int n = min((int)v.data()[0], MAX_FRIENDS);
+    if ((int)v.size() < 1 + n * 8) n = (v.size() - 1) / 8;
+    portENTER_CRITICAL(&friendMux);
+    friendCount = n;
+    for (int i = 0; i < n; i++) memcpy(friendTokens[i], v.data() + 1 + i * 8, 8);
+    portEXIT_CRITICAL(&friendMux);
+    saveFriends();
+    Serial.printf("[oui] %d friends\n", n);
+  }
+} friendsCallbacks;
+
 class ScoreCallbacks : public NimBLECharacteristicCallbacks {
   void onWrite(NimBLECharacteristic *c, NimBLEConnInfo &info) override {
     if (!claimed) return;
@@ -280,12 +346,15 @@ void startAdvertising() {
   NimBLEAdvertisementData sr;
   sr.setName(deviceName, true);
   if (hasOwner) {
-    uint8_t m[13] = { 0xFF, 0xFF, 'O', 'U', FW_VERSION };
+    uint8_t m[14] = { 0xFF, 0xFF, 'O', 'U', FW_VERSION };
     memcpy(m + 5, owner, 8);
+    m[13] = (uint8_t)txAt1m;
     sr.setManufacturerData(std::string((const char *)m, sizeof m));
   }
   adv->setScanResponseData(sr);
   adv->enableScanResponse(true);
+  adv->setMinInterval(160);  // 100 to 150 ms: often enough for a live distance, easy on the battery
+  adv->setMaxInterval(240);
   adv->start();
 }
 
@@ -302,6 +371,9 @@ void setup() {
   prefs.begin("oui", false);
   hasOwner = prefs.getBool("has", false);
   if (hasOwner) prefs.getBytes("owner", owner, 8);
+  friendCount = min((int)prefs.getUChar("nf", 0), MAX_FRIENDS);
+  if (friendCount) prefs.getBytes("friends", friendTokens, sizeof friendTokens);
+  txAt1m = (int8_t)prefs.getChar("tx", -52);
 
   // Give the radio its own locally administered address. iPhones cache a device's Bluetooth layout by
   // address, so a board that ran some other Bluetooth sketch before would otherwise look like that old
@@ -331,6 +403,7 @@ void setup() {
   chrEncounter = svc->createCharacteristic(ENCOUNTER_UUID, NIMBLE_PROPERTY::NOTIFY);
   chrEncounter->setCallbacks(&encounterCallbacks);
   chrInfo = svc->createCharacteristic(INFO_UUID, NIMBLE_PROPERTY::READ);
+  svc->createCharacteristic(FRIENDS_UUID, NIMBLE_PROPERTY::WRITE)->setCallbacks(&friendsCallbacks);
   updateInfo();
   svc->start();
   // Start the GATT server now, before any scanning. NimBLE can't (re)build its service table while a
@@ -344,7 +417,7 @@ void setup() {
   scan->setScanCallbacks(&scanCallbacks, true);
   scan->setActiveScan(true); // the token lives in the scan response
   scan->setInterval(160);
-  scan->setWindow(60);       // listen about a third of the time: leaves room for the phone link
+  scan->setWindow(80);       // listen half the time: fresh signals for distance, still room for the phone link
   scan->setMaxResults(0);    // don't keep results, the callback handles each one
   // listening for other OUIs starts a moment later, once the server and advertising have settled
 
@@ -365,6 +438,25 @@ void loop() {
                                 phoneConnected ? "yes" : "no", claimed ? "yes" : "no",
                                 [] { int n = 0; for (int i = 0; i < MAX_SEEN; i++) if (seen[i].used && millis() - seen[i].heard < 30000) n++; return n; }());
     if (c == 'f') { forgetOwner(); updateInfo(); }
+    if (c == 'd') { // distances to everyone heard in the last 10 s
+      for (int i = 0; i < MAX_SEEN; i++) if (seen[i].used && millis() - seen[i].heard < 10000)
+        Serial.printf("[oui] %02x%02x.. %s %d dBm ~%.1f m\n", seen[i].token[0], seen[i].token[1], seen[i].friendly ? "friend" : "other",
+                      seen[i].rssi, metresFrom(seen[i].est, seen[i].tx));
+    }
+    if (c == 'c') { // calibrate: put another OUI exactly 1 m away, send c, wait 5 s
+      Serial.println("[oui] calibrating against the nearest OUI at 1 m...");
+      float sum = 0; int n = 0; uint32_t until = millis() + 5000;
+      while (millis() < until) {
+        int best = -127;
+        portENTER_CRITICAL(&seenMux);
+        for (int i = 0; i < MAX_SEEN; i++) if (seen[i].used && millis() - seen[i].heard < 1000 && seen[i].rssi > best) best = seen[i].rssi;
+        portEXIT_CRITICAL(&seenMux);
+        if (best > -100) { sum += best; n++; }
+        delay(100);
+      }
+      if (n > 10) { txAt1m = (int8_t)lroundf(sum / n); prefs.putChar("tx", txAt1m); advDirty = true; Serial.printf("[oui] signal at 1 m: %d dBm (saved)\n", txAt1m); }
+      else Serial.println("[oui] couldn't hear another OUI; try again");
+    }
     if (c == 'r') ESP.restart();
   }
 
@@ -385,18 +477,19 @@ void loop() {
   }
 
   // tell the phone who is around, each OUI at most every 1.5 s
-  if (newcomer) { newcomer = false; if (hasOwner) patternEncounter(); }
+  if (newcomer) { newcomer = false; if (hasOwner) { if (friendArrived) patternFriend(); else patternEncounter(); } friendArrived = false; }
   if (phoneConnected && claimed && encounterSubscribed && chrEncounter) {
     for (int i = 0; i < MAX_SEEN; i++) {
-      uint8_t msg[9];
+      uint8_t msg[11];
       bool send = false;
       portENTER_CRITICAL(&seenMux);
       Seen &s = seen[i];
-      if (s.used && now - s.heard < 10000 && now - s.told > 1500) {
-        memcpy(msg, s.token, 8); msg[8] = (uint8_t)s.rssi; s.told = now; send = true;
+      if (s.used && now - s.heard < 10000 && now - s.told > (s.friendly ? 300u : 1500u)) {
+        memcpy(msg, s.token, 8); msg[8] = (uint8_t)s.rssi; msg[9] = (uint8_t)s.tx; msg[10] = s.friendly ? 1 : 0;
+        s.told = now; send = true;
       }
       portEXIT_CRITICAL(&seenMux);
-      if (send) { chrEncounter->setValue(msg, 9); chrEncounter->notify(); }
+      if (send) { chrEncounter->setValue(msg, 11); chrEncounter->notify(); }
     }
   }
 
@@ -406,13 +499,18 @@ void loop() {
   int motor = level > 0 ? level : 0;
   if (level < 0) {
     // the nearest OUI sets a heartbeat: slow when it's across the room, quick when it's right beside you
-    int nearest = -127;
+    // the nearest friend sets the heartbeat (anyone else only if no friend is around)
+    float nearM = 1e9f; bool friendNear = false;
     portENTER_CRITICAL(&seenMux);
-    for (int i = 0; i < MAX_SEEN; i++) if (seen[i].used && now - seen[i].heard < 4000 && seen[i].rssi > nearest) nearest = seen[i].rssi;
+    for (int i = 0; i < MAX_SEEN; i++) {
+      if (!seen[i].used || now - seen[i].heard > 4000) continue;
+      float m = metresFrom(seen[i].est, seen[i].tx);
+      if ((seen[i].friendly && (!friendNear || m < nearM)) || (!friendNear && !seen[i].friendly && m < nearM)) { nearM = m; friendNear = seen[i].friendly; }
+    }
     portEXIT_CRITICAL(&seenMux);
     static uint32_t beatAt = 0;
-    if (hasOwner && nearest > -100) {
-      float k = constrain((nearest + 92) / 52.0f, 0.0f, 1.0f);          // -92 dBm far .. -40 dBm touching
+    if (hasOwner && nearM < 40) {
+      float k = constrain(1.0f - log10f(max(nearM, 0.5f) / 0.5f) / log10f(40.0f), 0.0f, 1.0f); // 0.5 m touching .. 20 m far
       uint32_t period = (uint32_t)(1800 - 1650 * k);                      // 1.8 s .. 150 ms
       if (now - beatAt > period) beatAt = now;
       uint32_t in = now - beatAt;

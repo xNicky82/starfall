@@ -119,8 +119,10 @@ struct Person: Codable, Identifiable, Hashable {
     /// Only from presence: "oui" or "location", and a rough band ("right here", "close"...)
     var via: String?
     var near: String?
+    /// A friend's OUI token (hex), so your board and the app can tell their OUI from a stranger's.
+    var oui: String?
 
-    private enum K: String, CodingKey { case id, username, name, soul, photo, relation, via, near }
+    private enum K: String, CodingKey { case id, username, name, soul, photo, relation, via, near, oui }
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: K.self)
         id = try c.decode(UUID.self, forKey: .id)
@@ -131,6 +133,7 @@ struct Person: Codable, Identifiable, Hashable {
         relation = try? c.decodeIfPresent(String.self, forKey: .relation)
         via = try? c.decodeIfPresent(String.self, forKey: .via)
         near = try? c.decodeIfPresent(String.self, forKey: .near)
+        oui = try? c.decodeIfPresent(String.self, forKey: .oui)
     }
 
     var isFriend: Bool { relation == "friends" }

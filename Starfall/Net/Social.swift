@@ -44,10 +44,13 @@ final class Social: NSObject {
     @ObservationIgnored private var foreground = true
 
     /// Each friend who has shared a location in the last day: how far, and which way (degrees clockwise from north).
-    struct Whereabouts: Decodable, Hashable { let id: UUID; let m: Int; let bearing: Double; let ago: Int }
+    struct Whereabouts: Decodable, Hashable { let id: UUID; var m: Int; var bearing: Double; let ago: Int; var viaOUI: Bool? }
     var whereabouts: [UUID: Whereabouts] = [:]
-    /// Which way the phone is facing, degrees clockwise from north. Read every frame by Home's compass.
-    @ObservationIgnored var heading: Double?
+    /// Where each friend was last placed (worked out from the distance and direction the server sent, and where you were
+    /// when it answered), so the compass keeps pointing true while you walk between answers.
+    @ObservationIgnored private var spots: [UUID: (spot: CLLocationCoordinate2D, ago: Int)] = [:]
+    /// Which way the phone is pointing, degrees clockwise from true north (motion chip + magnetometer, see Compass).
+    var heading: Double? { Compass.shared.heading }
 
     var all: [Person] {
         var seen = Set<UUID>(), out: [Person] = []
@@ -68,7 +71,7 @@ final class Social: NSObject {
                 if n % 6 == 0 { await self.refreshFriends() }
                 await self.refreshThreads()
                 if let t = self.openThread { await self.refreshMessages(t) }
-                if n % 3 == 0 { await self.refreshNearby() }
+                if self.homeOpen || n % 3 == 0 { await self.refreshNearby() }
                 n += 1
                 try? await Task.sleep(for: .seconds(self.openThread != nil ? 3 : 5))
             }
@@ -96,6 +99,7 @@ final class Social: NSObject {
         let before = Set(friends.map(\.id))
         friends = f.friends; incoming = f.incoming; outgoing = f.outgoing
         if Set(friends.map(\.id)) != before { changed() }
+        sendFriendsToOUI()
     }
     @MainActor @discardableResult
     func request(_ id: UUID) async -> Person? {
@@ -174,6 +178,9 @@ final class Social: NSObject {
     /// Location is always on for now (friends' compass); Home only changes how often we look around.
     func setHomeOpen(_ open: Bool) {
         homeOpen = open
+        // Home open: the most precise fixes the phone can give, so a friend 10 m away sits in the right place
+        location.desiredAccuracy = open ? kCLLocationAccuracyBestForNavigation : kCLLocationAccuracyBest
+        location.distanceFilter = open ? 1 : 5
         if open { Task { await refreshNearby() } }
     }
     private func startLocation() {
@@ -192,9 +199,12 @@ final class Social: NSObject {
             location.stopMonitoringSignificantLocationChanges()
             location.startUpdatingLocation()
             if CLLocationManager.headingAvailable() { location.startUpdatingHeading() }
+            location.headingOrientation = .portrait
+            Compass.shared.start()
         } else {
             location.stopUpdatingLocation()
             location.stopUpdatingHeading()
+            Compass.shared.stop()
             if location.authorizationStatus == .authorizedAlways { location.startMonitoringSignificantLocationChanges() }
         }
     }
@@ -212,8 +222,15 @@ final class Social: NSObject {
         struct Presence: Decodable { let people: [Person]; let friends: [Whereabouts]? }
         lastSent = (Date(), fix)
         guard let r = try? await API.call("POST", "presence", Up(lat: fix?.coordinate.latitude, lng: fix?.coordinate.longitude, ouis: ouis), as: Presence.self) else { return }
-        let w = Dictionary((r.friends ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        if w != whereabouts { whereabouts = w; changed() }
+        let origin = fix ?? lastFix
+        var sp: [UUID: (spot: CLLocationCoordinate2D, ago: Int)] = [:]
+        for f in r.friends ?? [] {
+            if let o = origin { sp[f.id] = (Social.destination(o.coordinate, bearing: f.bearing, meters: Double(f.m)), f.ago) }
+        }
+        spots = sp
+        let ids = Set(whereabouts.keys)
+        if origin != nil { liveWhereabouts() } else { whereabouts = Dictionary((r.friends ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }) }
+        if Set(whereabouts.keys) != ids { changed() }
         let before = nearby.map(\.id)
         nearby = r.people
         // OUIs side by side: offer to add them, once
@@ -222,6 +239,50 @@ final class Social: NSObject {
             Resonator.shared.play(.spark)
         }
         if nearby.map(\.id) != before { changed() }
+    }
+
+    /// Distance and direction to each friend from where you are right now. Up close, a friend's OUI heard over
+    /// Bluetooth gives the distance (it's steadier than GPS inside about 30 m); the direction always comes from the map.
+    @MainActor func liveWhereabouts() {
+        guard let me = lastFix else { var w: [UUID: Whereabouts] = [:]; liveOUIOnly(&w); if !w.isEmpty || !whereabouts.isEmpty { whereabouts = whereabouts.merging(w) { _, b in b } }; return }
+        var w: [UUID: Whereabouts] = [:]
+        for (id, s) in spots {
+            let there = CLLocation(latitude: s.spot.latitude, longitude: s.spot.longitude)
+            var m = Int(me.distance(from: there).rounded())
+            var oui = false
+            if let tok = friends.first(where: { $0.id == id })?.oui, let r = OUILink.shared.range(tok), r.meters < 30 {
+                m = Int(r.meters.rounded()); oui = true
+            }
+            w[id] = Whereabouts(id: id, m: max(1, m), bearing: Social.bearing(me.coordinate, s.spot), ago: s.ago, viaOUI: oui)
+        }
+        liveOUIOnly(&w)
+        let keysChanged = Set(w.keys) != Set(whereabouts.keys)
+        if w != whereabouts { whereabouts = w }
+        if keysChanged { changed() }
+    }
+    /// A board with no phone location behind it (Settings > Developer > Test friend OUI): distance from its signal,
+    /// direction from turning on the spot (your body shades the signal, so it's strongest facing them).
+    @MainActor private func liveOUIOnly(_ w: inout [UUID: Whereabouts]) {
+        let l = OUILink.shared
+        guard let f = l.devFriend, let r = l.range(f.tokenHex) else { return }
+        let dir = l.bearing(f.tokenHex)?.deg ?? heading ?? 0
+        w[f.id] = Whereabouts(id: f.id, m: max(1, Int(r.meters.rounded())), bearing: dir, ago: 0, viaOUI: true)
+    }
+    static func destination(_ c: CLLocationCoordinate2D, bearing: Double, meters: Double) -> CLLocationCoordinate2D {
+        let R = 6_371_000.0, d = meters / R, b = bearing * .pi / 180
+        let la1 = c.latitude * .pi / 180, lo1 = c.longitude * .pi / 180
+        let la2 = asin(sin(la1) * cos(d) + cos(la1) * sin(d) * cos(b))
+        let lo2 = lo1 + atan2(sin(b) * sin(d) * cos(la1), cos(d) - sin(la1) * sin(la2))
+        return CLLocationCoordinate2D(latitude: la2 * 180 / .pi, longitude: lo2 * 180 / .pi)
+    }
+    static func bearing(_ a: CLLocationCoordinate2D, _ b: CLLocationCoordinate2D) -> Double {
+        let t = Double.pi / 180, y = sin((b.longitude - a.longitude) * t) * cos(b.latitude * t)
+        let x = cos(a.latitude * t) * sin(b.latitude * t) - sin(a.latitude * t) * cos(b.latitude * t) * cos((b.longitude - a.longitude) * t)
+        return (atan2(y, x) / t + 360).truncatingRemainder(dividingBy: 360)
+    }
+    /// Tell your OUI which nearby boards belong to friends.
+    @MainActor func sendFriendsToOUI() {
+        OUILink.shared.setFriends(friends.compactMap(\.oui) + [OUILink.shared.devFriend?.tokenHex].compactMap { $0 })
     }
 
     // MARK: Conversations
@@ -306,6 +367,7 @@ extension Social: CLLocationManagerDelegate {
     func locationManager(_ m: CLLocationManager, didUpdateLocations locs: [CLLocation]) {
         guard let l = locs.last, l.horizontalAccuracy >= 0 else { return }
         lastFix = l
+        Task { @MainActor in self.liveWhereabouts() }
         // tell the server when you've moved a little (every few seconds at most), or on any background wake
         let since = Date().timeIntervalSince(lastSent.at)
         let moved = lastSent.fix.map { l.distance(from: $0) } ?? .infinity
@@ -320,8 +382,7 @@ extension Social: CLLocationManagerDelegate {
         }
     }
     func locationManager(_ m: CLLocationManager, didUpdateHeading h: CLHeading) {
-        guard h.headingAccuracy >= 0 else { return }
-        heading = h.trueHeading >= 0 ? h.trueHeading : h.magneticHeading
+        Compass.shared.fallback = h
     }
 }
 

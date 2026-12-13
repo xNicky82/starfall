@@ -24,6 +24,8 @@ function profile(u: Row, rel: string | null) {
   return {
     id: u.id, username: u.username, name: friend ? u.name : (u.name ?? '').split(' ')[0],
     soul, photo: friend ? u.photo ?? null : null, relation: rel,
+    // friends know each other's OUI, so your board can tell a friend's board from a stranger's
+    ...(friend && u.oui_token ? { oui: u.oui_token } : {}),
   }
 }
 async function profiles(me: string, rows: Row[]) {

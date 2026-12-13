@@ -22,6 +22,9 @@ Service `STARFALL` `53544641-4c4c-0000-0000-000000000001`
 | Gesture | `…0005` | notify | `0x01` BOOT tapped |
 | Encounter | `…0006` | notify | `[8 byte token][i8 rssi]` for each other OUI heard, at most every 1.5 s each |
 | Info | `…0007` | read | `[u8 firmware version][u8 state]`: 0 free, 1 yours, 2 someone else's |
+| Friends | `…0008` | write | `[u8 n]` then n × 8 byte owner tokens: your friends' OUIs (firmware 2, kept in flash) |
+
+Firmware 2: Encounter is `[8 token][i8 rssi][i8 signal at 1 m][u8 flags]` (flags bit 0 = friend), friends every 300 ms. The scan response's manufacturer data ends with the board's own `i8` signal at 1 m.
 
 Advertising carries the service UUID and the short name `OUI`. The scan response carries `OUI-XXXX` and, once owned,
 manufacturer data `[0xFF 0xFF 'O' 'U' version][8 byte owner token]`, which is how OUIs find each other.

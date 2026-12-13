@@ -10,6 +10,7 @@ enum OUIBLE {
     static let gesture   = CBUUID(string: "53544641-4C4C-0000-0000-000000000005")
     static let encounter = CBUUID(string: "53544641-4C4C-0000-0000-000000000006")
     static let info      = CBUUID(string: "53544641-4C4C-0000-0000-000000000007")
+    static let friends   = CBUUID(string: "53544641-4C4C-0000-0000-000000000008")
 }
 
 /// Developer only: a second OUI that pretends to belong to a friend, so two boards can be tried on one phone.
@@ -189,6 +190,7 @@ final class OUILink: NSObject {
         if let p = devPeripheral { central?.cancelPeripheralConnection(p) }
         devPeripheral = nil
         devPhase = .done
+        Task { @MainActor in Social.shared.sendFriendsToOUI() } // your board treats the test friend's board as a friend
         Resonator.shared.play(.snap)
         onDevSignal?()
     }
@@ -278,17 +280,81 @@ final class OUILink: NSObject {
         phase = .paired
         for u in [OUIBLE.encounter, OUIBLE.gesture] { if let c = chars[u] { p.setNotifyValue(true, for: c) } }
         Social.shared.ouiPaired(token) // other OUI owners can now find you by your OUI
+        writeFriends()                 // and your board learns which boards are friends'
         if first {
             Resonator.shared.play(.snap)
             send(.mend)
         }
     }
 
+    // MARK: Friends' boards and how far they are
+
+    /// Friends' OUI tokens (hex), sent to the board so it can greet them and track them closely.
+    private var friendTokens: [String] = []
+    /// Distance to each OUI the board hears, in metres, from its signal and its calibrated power at 1 m.
+    private var ranges: [String: (meters: Double, at: Date)] = [:]
+
+    func setFriends(_ tokens: [String]) {
+        let t = Array(Set(tokens.map { $0.lowercased() }.filter { $0.count == 16 })).sorted().prefix(16)
+        guard Array(t) != friendTokens else { return }
+        friendTokens = Array(t)
+        writeFriends()
+    }
+    private func writeFriends() {
+        guard let p = peripheral, connected, let c = chars[OUIBLE.friends] else { return } // older firmware: nothing to do
+        var d = Data([UInt8(friendTokens.count)])
+        for t in friendTokens { d.append(contentsOf: stride(from: 0, to: 16, by: 2).compactMap { UInt8(t.dropFirst($0).prefix(2), radix: 16) }) }
+        p.writeValue(d, for: c, type: .withResponse)
+    }
+    /// How far away the OUI with this token is, if the board heard it in the last 8 seconds.
+    func range(_ token: String) -> (meters: Double, at: Date)? {
+        guard let r = ranges[token.lowercased()], Date().timeIntervalSince(r.at) < 8 else { return nil }
+        return r
+    }
+    /// Direction from the signal alone, for a board with no GPS behind it (the test friend): your body blocks a
+    /// Bluetooth signal, so it reads strongest when you face it. As you turn, each heading's signal is remembered,
+    /// and the strongest arc is where they are. Twenty four slices of 15 degrees, forgotten after 30 seconds.
+    private var sweeps: [String: [(rssi: Double, at: Date)?]] = [:]
+    private func sweep(_ id: String, rssi: Int) {
+        guard let h = Compass.shared.heading else { return }
+        var bins = sweeps[id] ?? Array(repeating: nil, count: 24)
+        let i = Int(h / 15) % 24
+        let old = bins[i].flatMap { Date().timeIntervalSince($0.at) < 30 ? $0.rssi : nil }
+        bins[i] = ((old.map { $0 * 0.6 + Double(rssi) * 0.4 }) ?? Double(rssi), Date())
+        sweeps[id] = bins
+    }
+    /// Best guess at the direction of the board with this token (degrees from north), and how sure it is (0..1).
+    func bearing(_ token: String) -> (deg: Double, sure: Double)? {
+        guard let bins = sweeps[token.lowercased()] else { return nil }
+        let now = Date()
+        let live = bins.enumerated().compactMap { i, b in b.flatMap { now.timeIntervalSince($0.at) < 30 ? (i, $0.rssi) : nil } }
+        guard let top = live.max(by: { $0.1 < $1.1 }) else { return nil }
+        // circular mean of the slices within 4 dB of the strongest
+        var x = 0.0, y = 0.0
+        for (i, r) in live where r > top.1 - 4 {
+            let a = (Double(i) * 15 + 7.5) * .pi / 180, w = pow(10, (r - top.1) / 10)
+            x += cos(a) * w; y += sin(a) * w
+        }
+        let deg = (atan2(y, x) * 180 / .pi + 360).truncatingRemainder(dividingBy: 360)
+        let low = live.map(\.1).min() ?? top.1
+        return (deg, min(1, Double(live.count) / 12) * min(1, (top.1 - low) / 6))
+    }
+
+    /// Log-distance path loss: indoors and out, a body or two in the way. Good to a metre or two up close.
+    static func meters(rssi: Int, txAt1m: Int) -> Double { pow(10, Double(txAt1m - rssi) / (10 * 2.2)) }
+
     private func heard(_ d: Data) {
         guard d.count >= 9 else { return }
         let id = d.prefix(8).map { String(format: "%02x", $0) }.joined()
         let rssi = Int(Int8(bitPattern: d[d.startIndex + 8]))
+        // firmware 2 adds the other board's calibrated power at 1 m; older boards are close to -59
+        let tx = d.count >= 10 ? Int(Int8(bitPattern: d[d.startIndex + 9])) : -59
         let now = Date()
+        ranges[id] = (OUILink.meters(rssi: rssi, txAt1m: tx == 0 ? -59 : tx), now)
+        if friendTokens.contains(id) || devFriend?.tokenHex == id {
+            sweep(id, rssi: rssi)
+            Task { @MainActor in Social.shared.liveWhereabouts() }
+        }
         if let f = devFriend, f.tokenHex == id {
             devRSSI = devRSSI.map { ($0 * 2 + rssi) / 3 } ?? rssi
             devSeen = now

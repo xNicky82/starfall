@@ -31,12 +31,13 @@ struct HomeGlows: View {
 
     private func corner(_ i: Int) -> CGPoint {
         let w = orbit.size.width
-        let top = orbit.insets.top + 116, bottom = orbit.barTop - 58
+        // bigger fields, centred right on the screen edge
+        let top = orbit.insets.top + 124, bottom = orbit.barTop - 40
         switch i {
-        case 0: return CGPoint(x: 26, y: top)
-        case 1: return CGPoint(x: w - 26, y: top)
-        case 2: return CGPoint(x: 26, y: bottom)
-        default: return CGPoint(x: w - 26, y: bottom)
+        case 0: return CGPoint(x: 0, y: top)
+        case 1: return CGPoint(x: w, y: top)
+        case 2: return CGPoint(x: 0, y: bottom)
+        default: return CGPoint(x: w, y: bottom)
         }
     }
 }
@@ -53,8 +54,8 @@ struct GlowSpot: View {
         ZStack {
             Circle()
                 .fill(RadialGradient(colors: [color, color.opacity(0.55), color.opacity(0)],
-                                     center: .center, startRadius: 0, endRadius: 85))
-                .frame(width: 170, height: 170)
+                                     center: .center, startRadius: 0, endRadius: 120))
+                .frame(width: 240, height: 240)
                 .blur(radius: 14)
                 .scaleEffect(breathe)
             VStack(spacing: 2) {
@@ -62,10 +63,10 @@ struct GlowSpot: View {
                 Text(distance).font(.app(11.5, .medium)).foregroundStyle(OrbPalette.ink.opacity(0.6))
             }
             .foregroundStyle(OrbPalette.ink)
-            .offset(x: side * 38)
+            .offset(x: side * 58)
         }
-        .frame(width: 170, height: 170)
-        .contentShape(Circle().inset(by: 30))
+        .frame(width: 240, height: 240)
+        .contentShape(Circle().inset(by: 40))
     }
 }
 

@@ -46,9 +46,7 @@ static float3 palColor(device const float *pal, int k) {
     float aa = 0.9;
 
     float3 bg = float3(0.843, 0.843, 0.835);
-    float2 cell = fmod(p, float2(11.0)) - 5.5;
-    float dm = 1.0 - smoothstep(0.5, 1.1, length(cell));
-    bg = mix(bg, float3(0.60, 0.60, 0.59), dm * 0.55);
+    // no dot grid: a plain ground
 
     float F = 0.0; float2 G = float2(0.0); float2 gt; float Fs = 0.0; bool nearAny = false;
     float2 ps = p - float2(0.0, 14.0);
@@ -59,7 +57,7 @@ static float3 palColor(device const float *pal, int k) {
         F += kern(p, c, r, gt); G += gt;
         Fs += kern(ps, c, r, gt);
     }
-    float3 col = bg * (1.0 - smoothstep(KT * 0.15, KT * 1.1, Fs) * 0.13);
+    float3 col = bg * (1.0 - smoothstep(KT * 0.15, KT * 1.1, Fs) * 0.06);
 
     if (nearAny) {
         // one metaball field per energy, so the same colour on two orbs goos together
@@ -227,7 +225,7 @@ static float tabShape(float2 p, float morph, int icon, float stretch) {
         Fs += kern(ps, c, r, gt);
     }
     // premultiplied: start with the shadow the field would cast on the ground
-    float a = smoothstep(KT * 0.15, KT * 1.1, Fs) * 0.13;
+    float a = smoothstep(KT * 0.15, KT * 1.1, Fs) * 0.06;
     float3 col = float3(0.0);
     float cov[5] = { 0.0, 0.0, 0.0, 0.0, 0.0 };
     for (int c = 0; c < 5; c++) {

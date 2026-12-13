@@ -35,6 +35,7 @@ struct OrbitRoot: View {
             .onChange(of: reduceMotion) { _, v in orbit?.reduceMotion = v }
         }
         .ignoresSafeArea()
+        .ignoresSafeArea(.keyboard) // a keyboard in a sheet must never resize the field or the profile behind it
     }
 
     /// Safe-area insets even though the stage itself runs edge to edge.

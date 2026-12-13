@@ -261,6 +261,8 @@ struct FactEditor: View {
         .foregroundStyle(OrbPalette.ink)
         .tint(OrbPalette.ink)
         .padding(.horizontal, 22).padding(.bottom, 14)
+        // the sheet rides up on top of the keyboard as one piece; nothing inside it squashes or jumps
+        .ignoresSafeArea(.keyboard, edges: .bottom)
         .onAppear {
             if fact != .age && fact != .sex { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { focus = 0 } }
             if fact == .age && b.age == nil { update { $0.age = 25 } }

@@ -36,12 +36,23 @@ struct ProfileHero: View {
                 }
                 .lineLimit(1).minimumScaleFactor(0.6)
 
-                StatusToggle(selection: Binding(get: { b.status }, set: { s in update { $0.status = s } }))
-
                 nowSentence
                     .animation(.spring(response: 0.35, dampingFraction: 0.85), value: b.status)
+
+                StatusToggle(selection: Binding(get: { b.status }, set: { s in update { $0.status = s } }))
             }
             .frame(maxWidth: .infinity)
+
+            HStack(spacing: 0) {
+                ForEach(Array(stats.enumerated()), id: \.offset) { i, s in
+                    VStack(spacing: 1) {
+                        Text("\(s.0)").font(.app(18, .semibold)).monospacedDigit()
+                        Text(s.1).font(.app(12.5)).foregroundStyle(OrbPalette.muted)
+                    }
+                    .frame(maxWidth: .infinity)
+                    if i < stats.count - 1 { Rectangle().fill(OrbPalette.hair).frame(width: 1, height: 26) }
+                }
+            }
 
             VStack(spacing: 0) {
                 FactRow(symbol: "mappin", label: "Lives in", value: Basics.clean(b.location),
@@ -59,16 +70,6 @@ struct ProfileHero: View {
             }
             .background(Color.white.opacity(0.5), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
 
-            HStack(spacing: 0) {
-                ForEach(Array(stats.enumerated()), id: \.offset) { i, s in
-                    VStack(spacing: 1) {
-                        Text("\(s.0)").font(.app(18, .semibold)).monospacedDigit()
-                        Text(s.1).font(.app(12.5)).foregroundStyle(OrbPalette.muted)
-                    }
-                    .frame(maxWidth: .infinity)
-                    if i < stats.count - 1 { Rectangle().fill(OrbPalette.hair).frame(width: 1, height: 26) }
-                }
-            }
         }
         .sheet(item: $editing) { f in
             FactEditor(fact: f, soul: $soul)

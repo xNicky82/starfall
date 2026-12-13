@@ -24,6 +24,7 @@
 		841C3BD88BF3045EE3ECE4AF /* AlbertSans-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = B1B4BA03430F7632A12449D1 /* AlbertSans-Medium.ttf */; };
 		898B7B14237AF5E10C3F0FE1 /* ProfileScrollUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 399A012FBE5D1FA5DCC38A56 /* ProfileScrollUITests.swift */; };
 		8C18ADEB1DF0BE83936070E0 /* OrbitCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4357692CE2577E68E2CB6A9D /* OrbitCard.swift */; };
+		96A40EFDA73AE6186B2863B5 /* Types.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB4FA4024CD037BC1E109B0E /* Types.swift */; };
 		970DDC3BEF4E3D3ED5D3F451 /* AlbertSans-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 56B6BA0DE0381E7EE4D2F5C1 /* AlbertSans-SemiBold.ttf */; };
 		9F9B9AEE4EF879DA2D7D52DA /* BankTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20AF721E24D3A927743336C /* BankTests.swift */; };
 		A96D08982D988A373861D7DD /* Catalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12AC1CE80BEE86A6FD0F081F /* Catalog.swift */; };
@@ -105,6 +106,7 @@
 		DCBB81CA0B72256D4359CDEA /* Resonator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Resonator.swift; sourceTree = "<group>"; };
 		E5DE42D96B13CCF5112168B7 /* DetailsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DetailsSheet.swift; sourceTree = "<group>"; };
 		EB3641BA8D4DA70E7C14FD6B /* Session.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Session.swift; sourceTree = "<group>"; };
+		EB4FA4024CD037BC1E109B0E /* Types.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Types.swift; sourceTree = "<group>"; };
 		EB50F5921840318C8950CFBA /* StarfallApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarfallApp.swift; sourceTree = "<group>"; };
 		F160F94AB38D3CE75A24028D /* Photo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Photo.swift; sourceTree = "<group>"; };
 		F7609AD1E8C9FB9B991F6FA7 /* Starfall.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Starfall.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -219,6 +221,7 @@
 				A2BE3B5705A016E3B267FEBD /* Soul.swift */,
 				B461012E64B0D444CE58F589 /* SoulFactory.swift */,
 				B35693FB4E2E89B755F7645F /* Store.swift */,
+				EB4FA4024CD037BC1E109B0E /* Types.swift */,
 			);
 			path = Model;
 			sourceTree = "<group>";
@@ -403,6 +406,7 @@
 				E41D332F51191E6D4C5B4ABC /* Store.swift in Sources */,
 				AA49C58F5033A671FFE4FB84 /* Story.swift in Sources */,
 				C5B62F6A047A720BF5C05E36 /* Theme.swift in Sources */,
+				96A40EFDA73AE6186B2863B5 /* Types.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

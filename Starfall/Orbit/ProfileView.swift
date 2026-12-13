@@ -273,11 +273,7 @@ struct InterestCard: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 Circle().fill(facet.element.color).frame(width: 10, height: 10)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(facet.name).font(.app(16, .semibold))
-                    Text(subtitle(picked: picked, eng: eng, ascended: ascended))
-                        .font(.app(13)).foregroundStyle(OrbPalette.muted).lineLimit(1)
-                }
+                Text(facet.name).font(.app(16, .semibold)) // just the name; the picks live inside when it opens
                 Spacer(minLength: 4)
                 Image(systemName: "chevron.down")
                     .font(.app(13, .semibold))

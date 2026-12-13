@@ -18,7 +18,6 @@ struct ProfileLayer: View {
                     VStack(alignment: .leading, spacing: 28) {
                         ProfileHero(soul: soul, stats: [(orbit.friends.count, "friends"),
                                                         (me.interests.count, "interests")])
-                        axesSection(soul)
                         interestsSection(me, soul)
                     }
                     .foregroundStyle(OrbPalette.ink)
@@ -135,7 +134,17 @@ struct ProfileLayer: View {
 
     private func interestsSection(_ me: Soul, _ soul: Binding<Soul>) -> some View {
         let ids = me.interests.keys.sorted { (me.interests[$0] ?? 0) > (me.interests[$1] ?? 0) }
-        return section("Interests", "Drag a bar to say how much you love it. Tap to pick the specifics.") {
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Interests").font(.display(20)).tracking(-0.2)
+                Spacer()
+                Button { adding = true } label: {
+                    Image(systemName: "plus").font(.system(size: 15, weight: .semibold)).foregroundStyle(OrbPalette.ink)
+                        .frame(width: 34, height: 34).background(Color.white.opacity(0.55), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Add interests")
+            }
             VStack(spacing: 10) {
                 ForEach(ids, id: \.self) { id in
                     if let f = Catalog.facet(id) {
@@ -258,7 +267,7 @@ struct InterestCard: View {
         let w = soul.interestWeight(id)
         let ascended = soul.ascended.contains(id)
         let eng = soul.engagement(id)
-        let options = Catalog.specifics[id] ?? []
+        let options = Catalog.types(for: id)
         let picked = soul.specifics(id)
 
         VStack(alignment: .leading, spacing: 12) {
@@ -278,11 +287,10 @@ struct InterestCard: View {
             .contentShape(Rectangle())
             .onTapGesture(perform: onTap)
 
-            LightBar(value: w, ceiling: Soul.interestCeiling, limit: soul.interestLimit(id), color: facet.element.color, locked: ascended) {
-                soul.setInterest(id, $0)
-            }
-
             if open {
+                LightBar(value: w, ceiling: Soul.interestCeiling, limit: soul.interestLimit(id), color: facet.element.color, locked: ascended) {
+                    soul.setInterest(id, $0)
+                }
                 if Catalog.engagement[id] != nil {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 6) {

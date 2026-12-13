@@ -29,7 +29,7 @@ cat > build/ExportOptions.plist <<EOF
   <key>destination</key><string>upload</string>
   <key>teamID</key><string>$TEAM_ID</string>
   <key>signingStyle</key><string>automatic</string>
-  <key>testFlightInternalTestingOnly</key><true/>
+  <key>testFlightInternalTestingOnly</key><false/>
   <key>manageAppVersionAndBuildNumber</key><false/>
 </dict></plist>
 EOF

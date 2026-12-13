@@ -73,7 +73,7 @@ struct ProfileHero: View {
         }
         .sheet(item: $editing) { f in
             FactEditor(fact: f, soul: $soul)
-                .presentationDetents(f == .age || f == .sex ? [.height(330)] : [.height(420)])
+                .presentationDetents([.height(FactEditor.height(f))])
                 .presentationDragIndicator(.visible)
                 .presentationBackground(OrbPalette.ground)
                 .presentationCornerRadius(30)
@@ -246,26 +246,39 @@ struct FactEditor: View {
     static let cities = ["Toronto", "Montréal", "Vancouver", "New York", "London", "Lisbon", "Berlin", "Mexico City"]
 
     var body: some View {
+        // Done sits up top beside the question, so the keyboard can never cover it; everything hugs the top
         VStack(alignment: .leading, spacing: 18) {
-            Text(question).font(.display(26)).tracking(-0.3)
-                .padding(.top, 28)
+            HStack(alignment: .center, spacing: 12) {
+                Text(question).font(.display(26)).tracking(-0.3).lineLimit(1).minimumScaleFactor(0.7)
+                Spacer(minLength: 0)
+                Button { dismiss() } label: {
+                    Text("Done").font(.app(15, .semibold)).foregroundStyle(OrbPalette.paper)
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(OrbPalette.ink, in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.top, 26)
             fields
             Spacer(minLength: 0)
-            Button { dismiss() } label: {
-                Text("Done").font(.app(16, .semibold)).foregroundStyle(OrbPalette.paper)
-                    .frame(maxWidth: .infinity).padding(.vertical, 15)
-                    .background(OrbPalette.ink, in: Capsule())
-            }
-            .buttonStyle(.plain)
         }
         .foregroundStyle(OrbPalette.ink)
         .tint(OrbPalette.ink)
         .padding(.horizontal, 22).padding(.bottom, 14)
-        // the sheet rides up on top of the keyboard as one piece; nothing inside it squashes or jumps
-        .ignoresSafeArea(.keyboard, edges: .bottom)
         .onAppear {
             if fact != .age && fact != .sex { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { focus = 0 } }
             if fact == .age && b.age == nil { update { $0.age = 25 } }
+        }
+    }
+
+    /// Tall enough for the question, the fields and their pills, and no more; the keyboard adds its own height.
+    static func height(_ f: Fact) -> CGFloat {
+        switch f {
+        case .age: return 330
+        case .sex: return 260
+        case .location, .place: return 290
+        case .work: return 240
+        case .education: return 400
         }
     }
 
@@ -304,11 +317,9 @@ struct FactEditor: View {
                 Text("I'm studying here now").font(.app(16, .medium))
             }
             .padding(.top, 2)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(Basics.educations, id: \.self) { e in
-                        pill(e, on: b.education == e) { update { $0.education = $0.education == e ? nil : e } }
-                    }
+            FlowLayout(spacing: 8) {
+                ForEach(Basics.educations, id: \.self) { e in
+                    pill(e, on: b.education == e) { update { $0.education = $0.education == e ? nil : e } }
                 }
             }
         case .work:
@@ -329,9 +340,7 @@ struct FactEditor: View {
     }
 
     private func suggestions(_ xs: [String], _ pick: @escaping (String) -> Void) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) { ForEach(xs, id: \.self) { c in pill(c, on: false) { pick(c) } } }
-        }
+        FlowLayout(spacing: 8) { ForEach(xs, id: \.self) { c in pill(c, on: false) { pick(c) } } }
     }
 
     private func pill(_ t: String, on: Bool, _ action: @escaping () -> Void) -> some View {

@@ -104,6 +104,9 @@ final class OUILink: NSObject {
     @ObservationIgnored private var pairing = false
     @ObservationIgnored private var forgetting = false
     @ObservationIgnored private var widened = false
+    /// The phone listens for OUI adverts itself, so a board is heard even when your own OUI isn't (or you don't have one).
+    @ObservationIgnored private var listening = false
+    @ObservationIgnored private var heardRSSI: [String: Double] = [:]
     private var pairedID: UUID? = UserDefaults.standard.string(forKey: "oui.id").flatMap(UUID.init)
 
     /// Who you are to every OUI: 8 random bytes made once on this phone.
@@ -125,7 +128,17 @@ final class OUILink: NSObject {
     // MARK: Public
 
     /// On launch: if you've paired before, reconnect quietly (iOS keeps the request open until it's in range).
-    func wake() { if isPaired { start() } }
+    func wake() { if isPaired { start() }; listen(true) }
+
+    /// Listen for OUIs with the phone's own radio (foreground). Pairing and handing a board over pause it.
+    func listen(_ on: Bool) {
+        listening = on
+        if on { start(); listenScan() } else if !wantSearch, devPeripheral == nil, !pairing { central?.stopScan() }
+    }
+    private func listenScan() {
+        guard listening, !wantSearch, !pairing, devPeripheral == nil, let c = central, c.state == .poweredOn else { return }
+        c.scanForPeripherals(withServices: [OUIBLE.service], options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
+    }
 
     func startSearch() {
         wantSearch = true
@@ -136,6 +149,7 @@ final class OUILink: NSObject {
     func stopSearch() {
         wantSearch = false
         central?.stopScan()
+        listenScan()
         if case .searching = phase { phase = isPaired ? .paired : .idle }
         if case .failed = phase { phase = isPaired ? .paired : .idle }
     }
@@ -181,6 +195,7 @@ final class OUILink: NSObject {
         if let p = devPeripheral { central?.cancelPeripheralConnection(p) }
         devPeripheral = nil
         devPhase = .failed(m)
+        listenScan()
     }
     private func devFinish() {
         guard var f = devTarget else { return }
@@ -190,6 +205,7 @@ final class OUILink: NSObject {
         if let p = devPeripheral { central?.cancelPeripheralConnection(p) }
         devPeripheral = nil
         devPhase = .done
+        listenScan()
         Task { @MainActor in Social.shared.sendFriendsToOUI() } // your board treats the test friend's board as a friend
         Resonator.shared.play(.snap)
         onDevSignal?()
@@ -249,6 +265,7 @@ final class OUILink: NSObject {
         pairing = false
         if let p = peripheral, p.identifier != pairedID { central?.cancelPeripheralConnection(p); peripheral = nil }
         phase = .failed(message)
+        listenScan()
     }
 
     private func finishForget() {
@@ -278,6 +295,7 @@ final class OUILink: NSObject {
         wantSearch = false
         central?.stopScan()
         phase = .paired
+        listenScan()
         for u in [OUIBLE.encounter, OUIBLE.gesture] { if let c = chars[u] { p.setNotifyValue(true, for: c) } }
         Social.shared.ouiPaired(token) // other OUI owners can now find you by your OUI
         writeFriends()                 // and your board learns which boards are friends'
@@ -385,7 +403,7 @@ extension OUILink: CBCentralManagerDelegate {
         case .poweredOn:
             if case .unavailable = phase { phase = isPaired ? .paired : .idle }
             if isPaired { reconnect() }
-            if wantSearch { scan() }
+            if wantSearch { scan() } else { listenScan() }
         case .poweredOff:
             connected = false
             phase = .unavailable("Turn on Bluetooth to find your OUI")
@@ -417,6 +435,21 @@ extension OUILink: CBCentralManagerDelegate {
             found.append(Found(id: p.identifier, name: name, rssi: rssi))
         }
         found.sort { $0.rssi > $1.rssi }
+        // a paired board's scan response carries [FF FF 'O' 'U' v][8 byte owner token][i8 signal at 1 m]
+        if let m = advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data, m.count >= 13 {
+            let b = [UInt8](m)
+            guard b[0] == 0xFF, b[1] == 0xFF, b[2] == 0x4F, b[3] == 0x55 else { return }
+            let tok = Data(b[5..<13])
+            guard tok != token, !tok.allSatisfy({ $0 == 0 }) else { return } // your own board, or one nobody owns
+            let id = tok.map { String(format: "%02x", $0) }.joined()
+            // the phone hears every advert, so smooth it before it turns into metres (Bluetooth jumps 5 to 10 dB)
+            let est = heardRSSI[id].map { $0 * 0.7 + Double(rssi) * 0.3 } ?? Double(rssi)
+            heardRSSI[id] = est
+            var d = tok
+            d.append(UInt8(bitPattern: Int8(clamping: Int(est.rounded()))))
+            d.append(b.count >= 14 ? b[13] : 0)
+            heard(d)
+        }
     }
 
     func centralManager(_ c: CBCentralManager, didConnect p: CBPeripheral) {

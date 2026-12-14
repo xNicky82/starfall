@@ -210,6 +210,7 @@ final class Social: NSObject {
     }
     func setForeground(_ on: Bool) {
         foreground = on
+        OUILink.shared.listen(on)
         guard Session.shared.signedIn, !Session.shared.offline else { return }
         let s = location.authorizationStatus
         if s == .authorizedAlways || s == .authorizedWhenInUse { follow() }

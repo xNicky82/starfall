@@ -358,6 +358,18 @@ final class OUILink: NSObject {
         return (deg, min(1, Double(live.count) / 12) * min(1, (top.1 - low) / 6))
     }
 
+    /// Signal strength isn't distance: a wall or a body knocks 10 to 20 dB off, which reads as tens of metres.
+    /// People walk at about 1.5 m/s, so the estimate may only grow that fast; a sudden drop in signal is treated
+    /// as something in the way, not as someone vanishing down the street. Getting closer is believed quickly.
+    private func steady(_ id: String, raw: Double, now: Date) -> Double {
+        let raw = min(raw, 40)
+        guard let last = ranges[id], now.timeIntervalSince(last.at) < 20 else { return raw }
+        let dt = max(0.05, now.timeIntervalSince(last.at))
+        let up = 1.6 * dt + 0.15
+        if raw > last.meters { return min(raw, last.meters + up) }
+        return last.meters + (raw - last.meters) * 0.5
+    }
+
     /// Log-distance path loss: indoors and out, a body or two in the way. Good to a metre or two up close.
     static func meters(rssi: Int, txAt1m: Int) -> Double { pow(10, Double(txAt1m - rssi) / (10 * 2.2)) }
 
@@ -368,7 +380,7 @@ final class OUILink: NSObject {
         // firmware 2 adds the other board's calibrated power at 1 m; older boards are close to -59
         let tx = d.count >= 10 ? Int(Int8(bitPattern: d[d.startIndex + 9])) : -59
         let now = Date()
-        ranges[id] = (OUILink.meters(rssi: rssi, txAt1m: tx == 0 ? -59 : tx), now)
+        ranges[id] = (steady(id, raw: OUILink.meters(rssi: rssi, txAt1m: tx == 0 ? -59 : tx), now: now), now)
         if friendTokens.contains(id) || devFriend?.tokenHex == id {
             sweep(id, rssi: rssi)
             Task { @MainActor in Social.shared.liveWhereabouts() }

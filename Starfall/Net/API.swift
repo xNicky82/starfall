@@ -141,8 +141,13 @@ struct Person: Codable, Identifiable, Hashable {
     var asSoul: Soul {
         var s = soul ?? Soul(name: name)
         s.id = id
-        s.name = name
+        s.name = shownName
         return s
+    }
+    /// Never a blank: their name, else the name on their orb, else their @username.
+    var shownName: String {
+        for n in [name, soul?.name ?? ""] where !n.trimmingCharacters(in: .whitespaces).isEmpty { return n }
+        return username.map { "@\($0)" } ?? "Friend"
     }
 }
 

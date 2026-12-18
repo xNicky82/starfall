@@ -253,3 +253,43 @@ extension Soul {
     var hue: Color { aura.first?.0.color ?? SF.blue }
     var isAttuned: Bool { !interests.isEmpty && spent > 0 }
 }
+
+
+// A friend's soul may come from an older or newer build than yours. One unknown field (a new status, a mode
+// this build hasn't heard of) used to fail the whole thing, and they showed up as a plain black orb.
+extension Soul {
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        self.init(name: (try? c.decodeIfPresent(String.self, forKey: .name)) ?? "")
+        if let v = try? c.decodeIfPresent(UUID.self, forKey: .id) { id = v }
+        interests = (try? c.decodeIfPresent([String: Double].self, forKey: .interests)) ?? [:]
+        ascended = (try? c.decodeIfPresent(Set<String>.self, forKey: .ascended)) ?? []
+        values = (try? c.decodeIfPresent([String: Double].self, forKey: .values)) ?? [:]
+        traits = (try? c.decodeIfPresent([String: Double].self, forKey: .traits)) ?? [:]
+        if let v = try? c.decodeIfPresent(Date.self, forKey: .bornAt) { bornAt = v }
+        picks = try? c.decodeIfPresent([String: [String]].self, forKey: .picks)
+        if let raw = try? c.decodeIfPresent([String: String].self, forKey: .modes) {
+            modes = raw.compactMapValues(Engagement.init(rawValue:))
+        }
+        basics = try? c.decodeIfPresent(Basics.self, forKey: .basics)
+        axes = try? c.decodeIfPresent([String: Double].self, forKey: .axes)
+        fullName = try? c.decodeIfPresent(String.self, forKey: .fullName)
+    }
+}
+
+extension Basics {
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        self.init()
+        age = (try? c.decodeIfPresent(Int.self, forKey: .age)) ?? (try? c.decodeIfPresent(String.self, forKey: .age)).flatMap { $0.flatMap(Int.init) }
+        sex = try? c.decodeIfPresent(String.self, forKey: .sex)
+        location = try? c.decodeIfPresent(String.self, forKey: .location)
+        education = try? c.decodeIfPresent(String.self, forKey: .education)
+        status = (try? c.decodeIfPresent(String.self, forKey: .status)).flatMap { $0.flatMap(Status.init(rawValue:)) }
+        job = try? c.decodeIfPresent(String.self, forKey: .job)
+        company = try? c.decodeIfPresent(String.self, forKey: .company)
+        program = try? c.decodeIfPresent(String.self, forKey: .program)
+        school = try? c.decodeIfPresent(String.self, forKey: .school)
+        place = try? c.decodeIfPresent(String.self, forKey: .place)
+    }
+}

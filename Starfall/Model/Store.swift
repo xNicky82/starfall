@@ -14,14 +14,14 @@ struct BondRecord: Codable, Identifiable, Hashable {
 
 @Observable
 final class Store {
-    var me: Soul? { didSet { save(); if let me { Session.shared.soulChanged(me) } } }
+    var me: Soul? { didSet { save(); sync() } }
     var bonds: [BondRecord] = [] { didSet { save() } }
     let others: [Soul] = SoulFactory.field()
     /// Your profile photo after crop and edits.
     var photo: UIImage?
     var photoEdit = PhotoEdit() { didSet { save() } }
     /// False while you're still being made (onboarding happens inside the field).
-    var attuned = false { didSet { save() } }
+    var attuned = false { didSet { save(); sync() } }
     /// Bumped on reset so the field rebuilds from scratch.
     var epoch = 0
 
@@ -46,6 +46,13 @@ final class Store {
             m.basics = b
             me = m; bonds = []; attuned = true
         }
+    }
+
+    /// Only a finished, named you goes to the server. A blank soul (first launch, a lost save, Play onboarding
+    /// halfway through) used to be sent too, and friends then saw a nameless black orb.
+    func sync() {
+        guard attuned, let me, !me.name.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        Session.shared.soulChanged(me)
     }
 
     private func save() {

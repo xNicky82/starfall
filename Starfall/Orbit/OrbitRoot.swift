@@ -15,8 +15,11 @@ struct OrbitRoot: View {
                 if let orbit { OrbitStage(orbit: orbit) }
             }
             .frame(width: g.size.width, height: g.size.height)
-            .onAppear {
+            .onAppear { Task { @MainActor in
+                // a phone that lost your profile gets it back from the server before anything blank is made
+                if store.me == nil || !store.attuned { await Session.shared.restore(into: store) }
                 if store.me == nil { store.me = Soul(name: "") }
+                store.sync() // and the server always holds what this phone has, in case it was wiped before
                 let o = orbit ?? Orbit(store: store)
                 o.reduceMotion = reduceMotion
                 o.setScreen(size: g.size, insets: OrbitRoot.insets(g), scale: displayScale)
@@ -29,7 +32,7 @@ struct OrbitRoot: View {
                 case "friend": if let f = o.friends.first { o.open(.person(f.id)) }
                 default: break
                 }
-            }
+            } }
             .onDisappear { orbit?.stop() }
             .onChange(of: g.size) { _, s in orbit?.setScreen(size: s, insets: OrbitRoot.insets(g), scale: displayScale) }
             .onChange(of: reduceMotion) { _, v in orbit?.reduceMotion = v }

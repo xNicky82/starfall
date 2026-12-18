@@ -76,9 +76,22 @@ final class Session {
         username = u
     }
 
+    /// This phone lost your profile (reinstall, a save that no longer loads): take it back from the server
+    /// instead of starting blank.
+    @MainActor func restore(into store: Store) async {
+        guard signedIn, !offline, let m = try? await API.call("GET", "me", as: MeDTO.self),
+              var soul = m.soul, !soul.name.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        soul.id = m.id
+        store.me = soul
+        if store.photo == nil, let b64 = m.photo, let d = Data(base64Encoded: b64), let img = UIImage(data: d) {
+            store.setPhoto(original: img, crop: img, edit: PhotoEdit())
+        }
+        store.attuned = true
+    }
+
     /// Your soul changed: send it a moment later, once the dragging stops.
     func soulChanged(_ s: Soul) {
-        guard signedIn, !offline else { return }
+        guard signedIn, !offline, !s.name.trimmingCharacters(in: .whitespaces).isEmpty else { return }
         pendingSoul = s
         saveTask?.cancel()
         saveTask = Task { [weak self] in

@@ -47,6 +47,12 @@ test('the whole social loop', async () => {
   assert.equal(again.body.me.id, nick.id)
   assert.equal(again.body.isNew, false)
 
+  // a phone that lost its save can't blank you out for your friends
+  await call('PUT', '/api/me', { name: '', soul: { name: '', interests: {} } }, sam.t)
+  const kept = (await call('GET', '/api/me', undefined, sam.t)).body
+  assert.equal(kept.name, 'Sam Lee')
+  assert.equal(kept.soul.name, 'Sam Lee')
+
   // usernames are unique
   assert.equal((await call('PUT', '/api/me', { username: 'NICK' }, sam.t)).status, 409)
   assert.equal((await call('GET', '/api/usernames/nick', undefined, sam.t)).body.available, false)

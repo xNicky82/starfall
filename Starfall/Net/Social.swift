@@ -12,7 +12,14 @@ import UserNotifications
 final class Social: NSObject {
     static let shared = Social()
 
-    var friends: [Person] = []
+    /// Kept on the phone too, so friends are there at launch and through a bad connection.
+    var friends: [Person] = Social.cachedFriends() { didSet { Social.cache(friends) } }
+    private static func cachedFriends() -> [Person] {
+        UserDefaults.standard.data(forKey: "friends.cache").flatMap { try? JSONDecoder().decode([Person].self, from: $0) } ?? []
+    }
+    private static func cache(_ f: [Person]) {
+        if let d = try? JSONEncoder().encode(f) { UserDefaults.standard.set(d, forKey: "friends.cache") }
+    }
     var incoming: [Person] = []
     var outgoing: [Person] = []
     /// People near you right now: OUIs first, then (if you allow it) the phone's rough location.
@@ -97,7 +104,17 @@ final class Social: NSObject {
     @MainActor func refreshFriends() async {
         guard let f = try? await API.call("GET", "friends", as: FriendsDTO.self) else { return }
         let before = Set(friends.map(\.id))
-        friends = f.friends; incoming = f.incoming; outgoing = f.outgoing
+        // a friend whose profile comes back blank (mid-onboarding on their phone, an older build) keeps
+        // the last name and colours we saw, instead of turning into a nameless black orb
+        let old = Dictionary(friends.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        friends = f.friends.map { p in
+            guard let o = old[p.id] else { return p }
+            var p = p
+            if p.soul == nil || (p.soul?.interests.isEmpty == true && o.soul?.interests.isEmpty == false) { p.soul = o.soul }
+            if p.name.trimmingCharacters(in: .whitespaces).isEmpty { p.name = o.name }
+            return p
+        }
+        incoming = f.incoming; outgoing = f.outgoing
         if Set(friends.map(\.id)) != before { changed() }
         sendFriendsToOUI()
     }

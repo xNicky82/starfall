@@ -21,8 +21,10 @@ function profile(u: Row, rel: string | null) {
   const friend = rel === 'friends'
   const soul = u.soul ? { ...u.soul } : null
   if (soul && !friend) delete soul.basics
+  // never a blank name: the account's, else the one on their orb
+  const name = String(u.name || u.soul?.fullName || u.soul?.name || '').trim()
   return {
-    id: u.id, username: u.username, name: friend ? u.name : (u.name ?? '').split(' ')[0],
+    id: u.id, username: u.username, name: friend ? name : name.split(' ')[0],
     soul, photo: friend ? u.photo ?? null : null, relation: rel,
     // friends know each other's OUI, so your board can tell a friend's board from a stranger's
     ...(friend && u.oui_token ? { oui: u.oui_token } : {}),
@@ -125,10 +127,16 @@ export const routes: Route[] = [
       if (taken) throw new HttpError(409, `@${u} is taken`)
       await sql('update users set username = $1 where id = $2', [u, c.me()])
     }
-    if (b.name !== undefined) await sql('update users set name = $1 where id = $2', [String(b.name).slice(0, 60), c.me()])
+    // a blank name or an empty soul never replaces a real one (a phone that lost its save, onboarding replayed)
+    const cur = b.name !== undefined || b.soul !== undefined ? await user(c.me()) : null
+    const blank = (s: any) => !s || (!String(s.name ?? '').trim() && Object.keys(s.interests ?? {}).length === 0)
+    if (b.name !== undefined) {
+      const n = String(b.name ?? '').trim().slice(0, 60)
+      if (n || !cur?.name) await sql('update users set name = $1 where id = $2', [n, c.me()])
+    }
     if (b.soul !== undefined) {
       if (JSON.stringify(b.soul).length > 64_000) throw bad('Profile is too large')
-      await sql('update users set soul = $1 where id = $2', [b.soul, c.me()])
+      if (!blank(b.soul) || blank(cur?.soul)) await sql('update users set soul = $1 where id = $2', [b.soul, c.me()])
     }
     if (b.photo !== undefined) {
       if (b.photo !== null && (typeof b.photo !== 'string' || b.photo.length > 400_000)) throw bad('Photo is too large')

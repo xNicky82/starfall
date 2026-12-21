@@ -58,7 +58,7 @@ export const getSMS = () => sms
 
 // ---------------------------------------------------------------- Push (APNs)
 
-export interface PushNote { token: string; env: string | null; title: string; body: string; thread?: string; data?: Record<string, unknown> }
+export interface PushNote { token: string; env: string | null; title: string; subtitle?: string; body: string; thread?: string; data?: Record<string, unknown> }
 export type Pusher = (n: PushNote) => Promise<void>
 
 let jwtCache: { jwt: string; at: number } | null = null
@@ -77,11 +77,15 @@ export function cleanPEM(s: string): string {
   return `-----BEGIN PRIVATE KEY-----\n${body.match(/.{1,64}/g)?.join('\n')}\n-----END PRIVATE KEY-----\n`
 }
 
+export function apnsPayload(n: PushNote) {
+  return JSON.stringify({ aps: { alert: { title: n.title, subtitle: n.subtitle, body: n.body }, sound: 'default', 'thread-id': n.thread }, ...n.data })
+}
+
 const apns: Pusher = async n => {
   if (!process.env.APNS_KEY || !process.env.APNS_KEY_ID || !process.env.APNS_TEAM_ID) return
   const host = n.env === 'sandbox' ? 'https://api.sandbox.push.apple.com' : 'https://api.push.apple.com'
   const jwt = await apnsJWT()
-  const payload = JSON.stringify({ aps: { alert: { title: n.title, body: n.body }, sound: 'default', 'thread-id': n.thread }, ...n.data })
+  const payload = apnsPayload(n)
   await new Promise<void>(resolve => {
     const client = http2.connect(host)
     client.on('error', () => resolve())

@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 import { useQuery } from '../lib/db.js'
 import { handle } from '../lib/http.js'
 import { routes } from '../lib/routes.js'
-import { setSMS, setPush, PushNote } from '../lib/outside.js'
+import { setSMS, setPush, PushNote, apnsPayload } from '../lib/outside.js'
 
 const pushes: PushNote[] = []
 before(async () => {
@@ -31,7 +31,7 @@ async function signIn(phone: string, name: string, username: string) {
   const t = v.body.token
   const put = await call('PUT', '/api/me', { name, username, soul: { name, axes: { sol: 0.8 }, basics: { job: 'secret' } } }, t)
   assert.equal(put.status, 200, JSON.stringify(put.body))
-  await call('PUT', '/api/me/push', { token: 'ab12' + username.length, env: 'sandbox' }, t)
+  await call('PUT', '/api/me/push', { token: 'ab12' + phone.slice(-4), env: 'sandbox' }, t)
   return { t, id: v.body.me.id as string }
 }
 
@@ -88,6 +88,7 @@ test('the whole social loop', async () => {
   const sent = await call('POST', `/api/threads/${th.body.id}/messages`, { body: 'hey' }, sam.t)
   assert.equal(sent.status, 200)
   assert.equal(pushes.at(-1)?.body, 'hey')
+  assert.equal(pushes.at(-1)?.subtitle, 'Distance unavailable')
   const list = await call('GET', '/api/threads', undefined, nick.t)
   assert.equal(list.body.threads[0].unread, true)
   assert.equal(list.body.threads[0].last.body, 'hey')
@@ -121,11 +122,38 @@ test('the whole social loop', async () => {
   assert.equal(sf.lat, undefined)
   assert.equal(loc.body.friends.length, 0) // Eve is nobody's friend yet
 
+  const fixTime = Date.now() / 1000
+  const send = async (body: string) => {
+    await call('POST', `/api/threads/${th.body.id}/messages`, { body }, sam.t)
+    return JSON.parse(apnsPayload(pushes.at(-1)!))
+  }
+  await call('POST', '/api/presence', { lat: 43, lng: -79, fixTime }, sam.t)
+  await call('POST', '/api/presence', { lat: 43.00011, lng: -79, fixTime }, nick.t)
+  assert.deepEqual(await send('Meet me\nby the entrance'), {
+    aps: { alert: { title: 'Sam Lee', subtitle: '12 m away', body: 'Meet me by the entrance' },
+           sound: 'default', 'thread-id': th.body.id },
+    kind: 'message', thread: th.body.id
+  })
+  await call('POST', '/api/presence', { lat: 43, lng: -79, fixTime: fixTime - 301 }, nick.t)
+  const stale = await send('👩‍💻'.repeat(200))
+  assert.equal(stale.aps.alert.subtitle, 'Distance unavailable')
+  assert.equal(stale.aps.alert.body, '👩‍💻'.repeat(80) + '…')
+  assert.ok(Buffer.byteLength(JSON.stringify(stale)) < 4096)
+
+  // Two recipients in the same chat need different subtitles.
+  await call('POST', '/api/presence', { lat: 43.00011, lng: -79, fixTime }, nick.t)
+  await call('POST', '/api/presence', { lat: 43.00011, lng: -79, fixTime }, eve.t)
   // invite link: instant friends
   const inv = await call('POST', '/api/invites', {}, nick.t)
   assert.match(inv.body.url, /\/i\//)
   const red = await call('POST', `/api/invites/${inv.body.code}/redeem`, {}, eve.t)
   assert.equal(red.body.relation, 'friends')
+  const group = await call('POST', '/api/threads', { members: [sam.id, eve.id], title: 'Crew' }, nick.t)
+  await call('POST', `/api/threads/${group.body.id}/messages`, { body: 'Hi' }, sam.t)
+  const notes = pushes.slice(-2)
+  assert.ok(notes.every(n => n.title === 'Sam Lee' && n.thread === group.body.id))
+  assert.equal(notes.find(n => n.token === 'ab120100')?.subtitle, '12 m away')
+  assert.equal(notes.find(n => n.token === 'ab120102')?.subtitle, 'Distance unavailable')
   const page = await call('GET', `/api/invite-page?code=${inv.body.code}`)
   assert.match(page.html!, /starfall:\/\/invite\//)
 

@@ -85,9 +85,34 @@ function ouiBand(rssi: number) { return rssi > -55 ? 'right here' : rssi > -72 ?
 
 // ---------------------------------------------------------------- push helpers
 
-async function notify(userId: string, title: string, body: string, data: Record<string, unknown>, thread?: string) {
+// Keep extended emoji intact and bound even a single huge combining sequence.
+function preview(text: string, limit: number) {
+  const line = text.replace(/[\s\p{Cc}]+/gu, ' ').trim()
+  let result = '', count = 0
+  for (const { segment } of new Intl.Segmenter().segment(line)) {
+    if (++count > limit || result.length + segment.length > 400) return result.trimEnd() + '…'
+    result += segment
+  }
+  return result
+}
+
+async function messageDistance(sender: string, recipient: string) {
+  // Group members aren't necessarily friends with one another.
+  const unavailable = 'Distance unavailable'
+  if (await relation(sender, recipient) !== 'friends') return unavailable
+  const rows = await sql(`select lat, lng from users where id in ($1, $2)
+                          and lat is not null and lng is not null
+                          and located_at between now() - interval '5 minutes' and now()`, [sender, recipient])
+  if (rows.length !== 2) return unavailable
+  const [a, b] = rows
+  const m = Math.round(meters(a.lat, a.lng, b.lat, b.lng))
+  if (!Number.isFinite(m)) return unavailable
+  return m < 1000 ? `${m} m away` : `${Math.round(m / 100) / 10} km away`
+}
+
+async function notify(userId: string, title: string, body: string, data: Record<string, unknown>, thread?: string, subtitle?: string) {
   const u = await one('select apns_token, apns_env from users where id = $1', [userId])
-  if (u?.apns_token) await push({ token: u.apns_token, env: u.apns_env, title, body, thread, data })
+  if (u?.apns_token) await push({ token: u.apns_token, env: u.apns_env, title, subtitle, body, thread, data })
 }
 
 // ---------------------------------------------------------------- routes
@@ -113,6 +138,7 @@ export const routes: Route[] = [
   }, false),
 
   r('POST', '/api/auth/signout', async c => {
+    await sql('update users set apns_token = null where id = $1', [c.me()])
     await sql('delete from sessions where token_hash = $1', [hash(c.headers.authorization!.slice(7))])
   }),
 
@@ -150,6 +176,7 @@ export const routes: Route[] = [
 
   r('PUT', '/api/me/push', async c => {
     const t = c.body?.token ? String(c.body.token).replace(/[^0-9a-f]/gi, '') : null
+    if (t) await sql('update users set apns_token = null where apns_token = $1 and id <> $2', [t, c.me()])
     await sql('update users set apns_token = $1, apns_env = $2 where id = $3', [t, c.body?.env === 'sandbox' ? 'sandbox' : 'production', c.me()])
   }),
 
@@ -256,9 +283,13 @@ export const routes: Route[] = [
   r('POST', '/api/presence', async c => {
     const me = c.me(), b = c.body ?? {}
     const lat = Number(b.lat), lng = Number(b.lng)
-    const located = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180
+    const located = typeof b.lat === 'number' && typeof b.lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180
     // kept precise so friends can walk to each other; nobody is ever sent these numbers, only a distance and a direction
-    if (located) await sql('update users set lat = $1, lng = $2, located_at = now() where id = $3', [Math.round(lat * 1e5) / 1e5, Math.round(lng * 1e5) / 1e5, me])
+    // Older clients resend a fix for up to ten minutes without a timestamp.
+    const now = Date.now() / 1000
+    const fixTime = Number.isFinite(b.fixTime) && b.fixTime > 0 && b.fixTime <= now + 30
+      ? Math.min(now, b.fixTime) : now - 600
+    if (located) await sql('update users set lat = $1, lng = $2, located_at = to_timestamp($4) where id = $3', [Math.round(lat * 1e5) / 1e5, Math.round(lng * 1e5) / 1e5, me, fixTime])
     const found = new Map<string, { u: Row; via: string; near: string; order: number }>()
     const ouis = (Array.isArray(b.ouis) ? b.ouis : []).slice(0, 40)
     const tokens = ouis.map((o: any) => String(o?.token ?? '').toLowerCase()).filter((t: string) => /^[0-9a-f]{16}$/.test(t))
@@ -351,9 +382,12 @@ export const routes: Route[] = [
     await sql('update threads set updated_at = now() where id = $1', [c.params.id])
     await sql('update thread_members set last_read = now() where thread_id = $1 and user_id = $2', [c.params.id, me])
     const sender = await user(me)
-    const t = await one('select title from threads where id = $1', [c.params.id])
-    for (const o of await sql('select user_id from thread_members where thread_id = $1 and user_id <> $2', [c.params.id, me]))
-      await notify(o.user_id, t?.title ? `${sender.name} in ${t.title}` : sender.name || 'Starfall', body.slice(0, 180), { kind: 'message', thread: c.params.id }, c.params.id)
+    const title = preview(sender.name || '', 48) || 'Starfall'
+    const snippet = preview(body, 180) || 'New message'
+    for (const o of await sql('select user_id from thread_members where thread_id = $1 and user_id <> $2', [c.params.id, me])) {
+      const distance = await messageDistance(me, o.user_id)
+      await notify(o.user_id, title, snippet, { kind: 'message', thread: c.params.id }, c.params.id, distance)
+    }
     return { id: m!.id, sender: me, body, at: m!.created_at }
   }),
 

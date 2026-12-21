@@ -2,6 +2,20 @@ import XCTest
 @testable import Starfall
 
 final class BasicsTests: XCTestCase {
+    func testPushAuthorization() {
+        XCTAssertFalse(Social.allowsPush(.notDetermined))
+        XCTAssertFalse(Social.allowsPush(.denied))
+        XCTAssertTrue(Social.allowsPush(.authorized))
+        XCTAssertTrue(Social.allowsPush(.provisional))
+    }
+
+    func testMessageNotificationRoute() {
+        let id = UUID()
+        XCTAssertEqual(AppDelegate.messageThread(["kind": "message", "thread": id.uuidString]), id)
+        XCTAssertNil(AppDelegate.messageThread(["kind": "message", "thread": "invalid"]))
+        XCTAssertNil(AppDelegate.messageThread(["kind": "friend", "thread": id.uuidString]))
+    }
+
     func testNowLineFollowsStatus() {
         var b = Basics()
         XCTAssertNil(b.now)

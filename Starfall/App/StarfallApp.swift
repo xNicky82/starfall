@@ -41,7 +41,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         return [.badge]
     }
     func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse) async {
+        guard r.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
+        let info = r.notification.request.content.userInfo
+        Social.shared.pendingThread = Self.messageThread(info)
         Social.shared.refreshAll()
+    }
+
+    nonisolated static func messageThread(_ info: [AnyHashable: Any]) -> UUID? {
+        guard info["kind"] as? String == "message", let raw = info["thread"] as? String else { return nil }
+        return UUID(uuidString: raw)
     }
 }
 

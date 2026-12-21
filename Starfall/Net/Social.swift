@@ -24,6 +24,8 @@ final class Social: NSObject {
     var outgoing: [Person] = []
     /// People near you right now: OUIs first, then (if you allow it) the phone's rough location.
     var nearby: [Person] = []
+    // Keep a cold-launch tap until the signed-in inbox has loaded.
+    var pendingThread: UUID?
     var threads: [ThreadDTO] = []
     var messages: [UUID: [MessageDTO]] = [:]
     /// An invite link opened before you were signed in.
@@ -89,6 +91,8 @@ final class Social: NSObject {
     }
     func stop() {
         loop?.cancel(); loop = nil
+        pendingThread = nil; openThread = nil
+        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
         friends = []; incoming = []; outgoing = []; nearby = []; threads = []; messages = [:]
         changed()
     }
@@ -229,17 +233,18 @@ final class Social: NSObject {
         foreground = on
         OUILink.shared.listen(on)
         guard Session.shared.signedIn, !Session.shared.offline else { return }
+        if on { registerPush(ask: false) }
         let s = location.authorizationStatus
         if s == .authorizedAlways || s == .authorizedWhenInUse { follow() }
     }
     @MainActor func refreshNearby() async {
         struct Seen: Encodable { let token: String; let rssi: Int }
-        struct Up: Encodable { let lat: Double?; let lng: Double?; let ouis: [Seen] }
+        struct Up: Encodable { let lat: Double?; let lng: Double?; let fixTime: Double?; let ouis: [Seen] }
         let ouis = OUILink.shared.nearbyNow.map { Seen(token: $0.id, rssi: $0.rssi) }
         let fix = lastFix.flatMap { Date().timeIntervalSince($0.timestamp) < 600 ? $0 : nil }
         struct Presence: Decodable { let people: [Person]; let friends: [Whereabouts]? }
         lastSent = (Date(), fix)
-        guard let r = try? await API.call("POST", "presence", Up(lat: fix?.coordinate.latitude, lng: fix?.coordinate.longitude, ouis: ouis), as: Presence.self) else { return }
+        guard let r = try? await API.call("POST", "presence", Up(lat: fix?.coordinate.latitude, lng: fix?.coordinate.longitude, fixTime: fix?.timestamp.timeIntervalSince1970, ouis: ouis), as: Presence.self) else { return }
         let origin = fix ?? lastFix
         var sp: [UUID: (spot: CLLocationCoordinate2D, ago: Int)] = [:]
         for f in r.friends ?? [] {
@@ -308,7 +313,8 @@ final class Social: NSObject {
     private struct Threads: Decodable { let threads: [ThreadDTO] }
     @MainActor func refreshThreads() async {
         guard let r = try? await API.call("GET", "threads", as: Threads.self) else { return }
-        if r.threads != threads { threads = r.threads; changed() }
+        if let id = pendingThread, !r.threads.contains(where: { $0.id == id }) { pendingThread = nil }
+        if r.threads != threads || pendingThread != nil { threads = r.threads; changed() }
         UIApplication.shared.applicationIconBadgeNumber = threads.filter(\.unread).count
     }
     private struct Msgs: Decodable { let messages: [MessageDTO] }
@@ -362,9 +368,24 @@ final class Social: NSObject {
     func ouiPaired(_ token: Data?) {
         Task { try? await API.call("PUT", "me/oui", ["token": token.map { $0.map { String(format: "%02x", $0) }.joined() }]) }
     }
-    func registerPush() {
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { ok, _ in
-            if ok { DispatchQueue.main.async { UIApplication.shared.registerForRemoteNotifications() } }
+    static func allowsPush(_ status: UNAuthorizationStatus) -> Bool {
+        status == .authorized || status == .provisional || status == .ephemeral
+    }
+
+    func registerPush(ask: Bool = true) {
+        Task { @MainActor in
+            let center = UNUserNotificationCenter.current()
+            var status = await center.notificationSettings().authorizationStatus
+            if ask && status == .notDetermined {
+                _ = try? await center.requestAuthorization(options: [.alert, .sound, .badge])
+                status = await center.notificationSettings().authorizationStatus
+            }
+            guard Session.shared.signedIn, !Session.shared.offline else { return }
+            if Self.allowsPush(status) {
+                UIApplication.shared.registerForRemoteNotifications()
+            } else if status == .denied {
+                UIApplication.shared.unregisterForRemoteNotifications()
+            }
         }
     }
     func pushToken(_ data: Data) {

@@ -268,6 +268,15 @@ final class Orbit {
             if !attuning && story == nil { select(.home); open(.person(b.id)) }
         }
         if !attuning && story == nil && sheet == nil { apply() }
+        openPendingMessage()
+    }
+
+    private func openPendingMessage() {
+        guard online, size != .zero, !attuning, story == nil,
+              let id = Social.shared.pendingThread, threads.contains(where: { $0.id == id }) else { return }
+        Social.shared.pendingThread = nil
+        select(.inbox)
+        openThread(id)
     }
     static func ago(_ d: Date) -> String {
         let s = Date().timeIntervalSince(d)
@@ -325,7 +334,7 @@ final class Orbit {
         let changed = size != self.size
         self.size = size; self.insets = insets; displayScale = scale
         U = Double(min(size.width, size.height * 0.7))
-        if changed { apply() }
+        if changed { apply(); openPendingMessage() }
         if changed && !screenshotHooksRan { screenshotHooksRan = true; runScreenshotHooks() }
     }
     @ObservationIgnored private var screenshotHooksRan = false
@@ -583,6 +592,7 @@ final class Orbit {
         store.attuned = true
         attuning = false
         tab = .friends
+        defer { openPendingMessage() }
         Resonator.shared.play(.mend)
         refreshMe()
         apply()
